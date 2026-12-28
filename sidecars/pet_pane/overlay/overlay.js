@@ -45,7 +45,7 @@
   const pick = (arr) => (Array.isArray(arr) && arr.length ? arr[Math.floor(Math.random() * arr.length)] : null);
 
   function setPetSize(w) {
-    petWidth = Math.max(180, Math.min(380, Math.round(w)));
+    petWidth = Math.max(160, Math.min(460, Math.round(w)));
     elStage.style.width = `${petWidth}px`;
     elStage.style.height = `${Math.round(petWidth * ASPECT)}px`;
   }
@@ -493,6 +493,18 @@
       soundEnabled,
     });
   });
+
+  // Ctrl + scroll wheel directly over the pet to resize smoothly (160–460px)
+  elHit.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    const delta = e.deltaY < 0 ? 15 : -15;
+    const next = Math.max(160, Math.min(460, petWidth + delta));
+    if (next !== petWidth) {
+      setPetSize(next);
+      api?.setSize(next);
+    }
+  }, { passive: false });
 
   // Commands from Electron main process (menu + visibility pause/resume)
   api?.onCommand((cmd) => {

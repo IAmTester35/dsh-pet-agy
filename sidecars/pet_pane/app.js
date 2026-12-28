@@ -100,7 +100,7 @@
   }
 
   function applySize(w, recenter = false) {
-    petWidth = Math.max(160, Math.min(380, Math.round(w)));
+    petWidth = Math.max(160, Math.min(460, Math.round(w)));
     petHeight = Math.round(petWidth * ASPECT);
     elActor.style.width = `${petWidth}px`;
     elActor.style.height = `${petHeight}px`;
@@ -816,8 +816,21 @@
     requestAnimationFrame(() => applySize(petWidth, false));
   });
 
+  let overlayResizeTimer = null;
   elSizeSlider.addEventListener('input', () => {
-    applySize(Number(elSizeSlider.value), false);
+    const nextW = Number(elSizeSlider.value);
+    applySize(nextW, false);
+    clearTimeout(overlayResizeTimer);
+    overlayResizeTimer = setTimeout(async () => {
+      try {
+        const doFetch = window.sidecar?.fetch || fetch;
+        await doFetch('/api/overlay-control', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'resize', petWidth: nextW }),
+        });
+      } catch {}
+    }, 80);
   });
 
   btnRandom.addEventListener('click', () => {

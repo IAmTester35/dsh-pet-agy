@@ -24,10 +24,43 @@ app.commandLine.appendSwitch('disable-http-cache');
 
 const BUBBLE_HEADROOM = 92;
 const ASPECT = 9 / 16;
+const MIN_PET_WIDTH = 160;
+const MAX_PET_WIDTH = 460;
+const PREFS_PATH = process.env.AGY_PET_PREFS_PATH || path.join(__dirname, '..', '..', '..', '.runtime', 'prefs.json');
+
+function loadPrefs() {
+  try {
+    if (fs.existsSync(PREFS_PATH)) {
+      return JSON.parse(fs.readFileSync(PREFS_PATH, 'utf-8')) || {};
+    }
+  } catch {}
+  return {};
+}
+
+let savePrefsTimer = null;
+function scheduleSavePrefs(extra = {}) {
+  clearTimeout(savePrefsTimer);
+  savePrefsTimer = setTimeout(() => {
+    try {
+      const prev = loadPrefs();
+      const next = {
+        ...prev,
+        petWidth,
+        relRight: Math.round(relRight),
+        relBottom: Math.round(relBottom),
+        ...extra,
+      };
+      fs.mkdirSync(path.dirname(PREFS_PATH), { recursive: true });
+      fs.writeFileSync(PREFS_PATH, JSON.stringify(next, null, 2), 'utf-8');
+    } catch {}
+  }, 150);
+}
+
+const initialPrefs = loadPrefs();
 
 let win = null;
 let tracker = null;
-let petWidth = 280;
+let petWidth = Math.max(MIN_PET_WIDTH, Math.min(MAX_PET_WIDTH, Math.round(Number(initialPrefs.petWidth) || 280)));
 let winW = petWidth + 32;
 let winH = Math.round(petWidth * ASPECT) + BUBBLE_HEADROOM;
 
@@ -38,8 +71,8 @@ let manualHidden = false;
 let menuOpen = false;
 
 // Anchor offset relative to Antigravity's bottom-right corner
-let relRight = 18;
-let relBottom = 104;
+let relRight = Number.isFinite(Number(initialPrefs.relRight)) ? Number(initialPrefs.relRight) : 18;
+let relBottom = Number.isFinite(Number(initialPrefs.relBottom)) ? Number(initialPrefs.relBottom) : 104;
 
 // Drag & Throw physics (in DIP coordinates)
 let isDragging = false;
@@ -185,6 +218,7 @@ function startThrowPhysics(initVx, initVy) {
       if (c.hitX) vx = -vx * 0.65;
     } else {
       syncRelFromPos(physX, physY);
+      scheduleSavePrefs();
       stopPhysics();
       win.webContents.send('pet:bounds-event', { type: 'landed' });
       return;
@@ -331,9 +365,10 @@ function startWindowTracker() {
 }
 
 function resizeOverlay(nextPetWidth) {
-  petWidth = Math.max(180, Math.min(380, Math.round(nextPetWidth)));
+  petWidth = Math.max(MIN_PET_WIDTH, Math.min(MAX_PET_WIDTH, Math.round(nextPetWidth)));
   winW = petWidth + 32;
   winH = Math.round(petWidth * ASPECT) + BUBBLE_HEADROOM;
+  scheduleSavePrefs();
   if (win && !win.isDestroyed()) {
     applyAnchoredPosition();
     win.webContents.send('pet:cmd', { type: 'resize', petWidth });
@@ -386,11 +421,16 @@ function buildContextMenu(st) {
       click: () => send({ type: 'toggle-sound' }),
     },
     {
-      label: 'Kích thước',
+      label: `Kích thước (${petWidth}px)`,
       submenu: [
-        { label: 'Nhỏ (220px)', type: 'radio', checked: petWidth <= 235, click: () => resizeOverlay(220) },
-        { label: 'Vừa (280px)', type: 'radio', checked: petWidth > 235 && petWidth <= 310, click: () => resizeOverlay(280) },
-        { label: 'Lớn (340px)', type: 'radio', checked: petWidth > 310, click: () => resizeOverlay(340) },
+        { label: 'Phóng to (+20px)', enabled: petWidth < MAX_PET_WIDTH, click: () => resizeOverlay(petWidth + 20) },
+        { label: 'Thu nhỏ (-20px)', enabled: petWidth > MIN_PET_WIDTH, click: () => resizeOverlay(petWidth - 20) },
+        { type: 'separator' },
+        { label: 'Rất nhỏ (180px)', type: 'radio', checked: petWidth === 180, click: () => resizeOverlay(180) },
+        { label: 'Nhỏ (220px)', type: 'radio', checked: petWidth === 220, click: () => resizeOverlay(220) },
+        { label: 'Vừa (280px)', type: 'radio', checked: petWidth === 280, click: () => resizeOverlay(280) },
+        { label: 'Lớn (340px)', type: 'radio', checked: petWidth === 340, click: () => resizeOverlay(340) },
+        { label: 'Rất lớn (420px)', type: 'radio', checked: petWidth === 420, click: () => resizeOverlay(420) },
       ],
     },
     {
@@ -399,6 +439,7 @@ function buildContextMenu(st) {
         stopPhysics();
         relRight = 18;
         relBottom = 104;
+        scheduleSavePrefs();
         applyAnchoredPosition();
       },
     },
@@ -444,6 +485,11 @@ function createWindow() {
 
   const url = OVERLAY_URL || 'about:blank';
   win.loadURL(url);
+  win.webContents.on('did-finish-load', () => {
+    if (win && !win.isDestroyed()) {
+      win.webContents.send('pet:cmd', { type: 'resize', petWidth });
+    }
+  });
 
   win.on('closed', () => {
     win = null;
@@ -486,6 +532,7 @@ ipcMain.on('pet:drag-end', (_ev, { vx: ivx, vy: ivy }) => {
     startThrowPhysics(ivx || 0, ivy || 0);
   } else {
     syncRelFromPos(physX, physY);
+    scheduleSavePrefs();
   }
 });
 
