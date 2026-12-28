@@ -1,0 +1,542 @@
+/**
+ * AGY Pet Floating Overlay Renderer
+ * Transparent VP9-alpha pet anchored to Antigravity.exe window.
+ */
+(() => {
+  const ASPECT = 9 / 16;
+  const POLL_MS = 450;
+  const api = window.agyOverlay;
+
+  const $ = (id) => document.getElementById(id);
+  const elStage = $('pet-stage');
+  const elVisual = $('pet-visual');
+  const elHit = $('hit-box');
+  const elBubble = $('bubble');
+  const elMiniPill = $('mini-pill');
+  const elMiniDot = $('mini-dot');
+  const elMiniText = $('mini-text');
+  const videos = [$('vid-a'), $('vid-b')];
+
+  let activeVidIdx = 0;
+  let cfg = null;
+  let petWidth = 280;
+  let followAgent = true;
+  let soundEnabled = false;
+  let facing = 1;
+  let currentMode = 'auto';
+  let activeSleepSet = null;
+  let lastHookSeq = 0;
+  let workDecayTimer = null;
+  let bubbleTimer = null;
+  let playToken = 0;
+  let clickAudio = null;
+  let movePlan = null; // { vx, startAt, endAt }
+  let squashUntil = 0;
+
+  // Drag tracking
+  let dragging = false;
+  let moved = false;
+  let startX = 0;
+  let startY = 0;
+  let samples = [];
+
+  const pick = (arr) => (Array.isArray(arr) && arr.length ? arr[Math.floor(Math.random() * arr.length)] : null);
+
+  function setPetSize(w) {
+    petWidth = Math.max(180, Math.min(380, Math.round(w)));
+    elStage.style.width = `${petWidth}px`;
+    elStage.style.height = `${Math.round(petWidth * ASPECT)}px`;
+  }
+
+  function showBubble(text, ms = 4500) {
+    clearTimeout(bubbleTimer);
+    if (!text) {
+      elBubble.classList.add('hidden');
+      return;
+    }
+    elBubble.textContent = text;
+    elBubble.classList.remove('hidden');
+    if (ms > 0) {
+      bubbleTimer = setTimeout(() => elBubble.classList.add('hidden'), ms);
+    }
+  }
+
+  function setMiniPill(text, kind = '') {
+    if (!text) {
+      elMiniPill.classList.add('hidden');
+      return;
+    }
+    elMiniDot.className = `mini-dot ${kind}`;
+    elMiniText.textContent = text;
+    elMiniPill.classList.remove('hidden');
+  }
+
+  function playClickSound() {
+    if (!soundEnabled || !cfg?.hasClickSound) return;
+    try {
+      if (!clickAudio) {
+        clickAudio = new Audio('/api/sound');
+        clickAudio.volume = 0.45;
+      }
+      clickAudio.currentTime = 0;
+      clickAudio.play().catch(() => {});
+    } catch {}
+  }
+
+  function renderVisualTransform() {
+    const now = performance.now();
+    let sx = facing;
+    let sy = 1;
+    if (now < squashUntil) {
+      const p = 1 - (squashUntil - now) / 260;
+      const wave = Math.sin(p * Math.PI * 2) * (1 - p);
+      sx = facing * (1 + wave * 0.14);
+      sy = 1 - wave * 0.12;
+    }
+    elVisual.style.transform = `scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+  }
+
+  function playClip(name, { loop = false, noMirror = false, onEnded = null } = {}) {
+    if (!name) return;
+    const token = ++playToken;
+    if (noMirror) {
+      facing = 1;
+      renderVisualTransform();
+    }
+
+    const nextIdx = 1 - activeVidIdx;
+    const nextVid = videos[nextIdx];
+    const prevVid = videos[activeVidIdx];
+
+    nextVid.onended = null;
+    nextVid.onerror = null;
+    nextVid.loop = loop;
+    nextVid.src = `/api/webm?name=${encodeURIComponent(name)}`;
+
+    const swapIn = () => {
+      if (token !== playToken) return;
+      nextVid.play().catch(() => {});
+      nextVid.classList.add('active');
+      prevVid.classList.remove('active');
+      setTimeout(() => {
+        if (activeVidIdx === nextIdx) prevVid.pause();
+      }, 110);
+      activeVidIdx = nextIdx;
+      nextVid.onended = () => {
+        if (token !== playToken || loop) return;
+        if (onEnded) onEnded();
+      };
+    };
+
+    if (nextVid.readyState >= 2) {
+      swapIn();
+    } else {
+      nextVid.addEventListener('loadeddata', swapIn, { once: true });
+      nextVid.load();
+    }
+
+    nextVid.onerror = () => {
+      if (token !== playToken) return;
+      if (onEnded) setTimeout(onEnded, 600);
+    };
+  }
+
+  function scheduleNextAuto() {
+    if (!cfg) return;
+    if (dragging || currentMode === 'sleep-start' || currentMode === 'sleep-loop' || currentMode === 'work') return;
+    currentMode = 'auto';
+    movePlan = null;
+
+    const anim = cfg.animations;
+    const w = cfg.animationWeights;
+    const pool = [];
+    if (anim.idle.length && w.idle > 0) pool.push({ kind: 'idle', weight: w.idle });
+    if (anim.turn.length && w.turn > 0) pool.push({ kind: 'turn', weight: w.turn });
+    if (anim.moves.actions.length && w.move > 0) pool.push({ kind: 'move', weight: w.move });
+    for (const cat of anim.categories) {
+      if (cat.actions.length && cat.weight > 0) pool.push({ kind: 'cat', cat, weight: cat.weight });
+    }
+
+    if (!pool.length) {
+      const fb = anim.idle[0] || anim.clicks[0];
+      if (fb) playClip(fb, { loop: true });
+      return;
+    }
+
+    const total = pool.reduce((s, p) => s + p.weight, 0);
+    let r = Math.random() * total;
+    let chosen = pool[0];
+    for (const item of pool) {
+      r -= item.weight;
+      if (r <= 0) {
+        chosen = item;
+        break;
+      }
+    }
+
+    if (chosen.kind === 'idle') {
+      playClip(pick(anim.idle), { onEnded: scheduleNextAuto });
+      return;
+    }
+
+    if (chosen.kind === 'turn') {
+      playClip(pick(anim.turn), {
+        onEnded: () => {
+          facing = -facing;
+          renderVisualTransform();
+          scheduleNextAuto();
+        },
+      });
+      return;
+    }
+
+    if (chosen.kind === 'move') {
+      const act = pick(anim.moves.actions);
+      const dir = facing === 1 ? -1 : 1;
+      const now = performance.now();
+      const lead = (act.params?.leadSec ?? anim.moves.default?.leadSec ?? 1.5) * 1000;
+      movePlan = {
+        vx: dir * 32,
+        startAt: now + lead,
+        endAt: now + lead + 4200,
+      };
+      playClip(act.name, {
+        onEnded: () => {
+          movePlan = null;
+          scheduleNextAuto();
+        },
+      });
+      return;
+    }
+
+    if (chosen.kind === 'cat') {
+      playClip(pick(chosen.cat.actions), {
+        noMirror: chosen.cat.noMirror,
+        onEnded: scheduleNextAuto,
+      });
+    }
+  }
+
+  function enterSleep() {
+    if (!cfg || !cfg.animations.sleep.length) return;
+    clearTimeout(workDecayTimer);
+    movePlan = null;
+    activeSleepSet = pick(cfg.animations.sleep);
+    currentMode = 'sleep-start';
+    setMiniPill('Đang ngủ khò khò…', 'sleep');
+    showBubble(pick(cfg.texts.sleepStart), 4000);
+    const startClip = pick(activeSleepSet.start);
+    const goLoop = () => {
+      if (currentMode !== 'sleep-start') return;
+      currentMode = 'sleep-loop';
+      playClip(pick(activeSleepSet.loop), { loop: true });
+    };
+    if (startClip) playClip(startClip, { onEnded: goLoop });
+    else goLoop();
+  }
+
+  function wakeUp(customMsg) {
+    if (!cfg) return;
+    if (currentMode !== 'sleep-start' && currentMode !== 'sleep-loop') return;
+    currentMode = 'sleep-end';
+    setMiniPill('');
+    showBubble(customMsg || pick(cfg.texts.sleepEnd), 3800);
+    const endClip = activeSleepSet ? pick(activeSleepSet.end) : null;
+    if (endClip) {
+      playClip(endClip, {
+        onEnded: () => {
+          currentMode = 'auto';
+          scheduleNextAuto();
+        },
+      });
+    } else {
+      currentMode = 'auto';
+      scheduleNextAuto();
+    }
+  }
+
+  function onClickPet() {
+    if (!cfg) return;
+    playClickSound();
+    if (currentMode === 'sleep-start' || currentMode === 'sleep-loop') {
+      wakeUp();
+      return;
+    }
+    squashUntil = performance.now() + 260;
+    showBubble(pick(cfg.texts.clicks), 3200);
+    const clip = pick(cfg.animations.clicks);
+    if (clip && currentMode !== 'work') {
+      currentMode = 'click';
+      movePlan = null;
+      playClip(clip, {
+        onEnded: () => {
+          currentMode = 'auto';
+          scheduleNextAuto();
+        },
+      });
+    }
+  }
+
+  function applyAgentState(st) {
+    if (!cfg || !followAgent) return;
+    const ageMs = (st.serverNow || Date.now()) - (st.ts || 0);
+    const status = st.status || 'idle';
+    if (st.seq === 0 || ageMs > 120000) return;
+
+    if (status === 'greeting') {
+      if (ageMs > 12000) return;
+      if (currentMode === 'sleep-start' || currentMode === 'sleep-loop') {
+        wakeUp(st.message);
+        return;
+      }
+      showBubble(st.message || 'Chào chủ nhân! Bé sẵn sàng rồi nè~', 4500);
+      const wave = cfg.animations.clicks.find((c) => c.toLowerCase().includes('wave')) || pick(cfg.animations.clicks);
+      if (wave) {
+        currentMode = 'click';
+        playClip(wave, {
+          onEnded: () => {
+            currentMode = 'auto';
+            scheduleNextAuto();
+          },
+        });
+      }
+      return;
+    }
+
+    clearTimeout(workDecayTimer);
+    const tier = Number(st.tier);
+    const clip = pick(tier >= 0 ? cfg.animations.workStatus[tier] : null);
+    const msg = st.message || pick(tier >= 0 ? cfg.texts.workStatus[tier] : null) || '';
+    const isOngoing = status === 'thinking' || status === 'working' || status === 'result' || status === 'waiting';
+    if (!isOngoing && ageMs > 12000) return;
+
+    if (isOngoing) {
+      setMiniPill(msg || 'Đang xử lý…', status === 'working' || status === 'waiting' ? 'working' : '');
+      showBubble(msg, 0);
+    } else if (status === 'success' || status === 'error') {
+      setMiniPill(status === 'success' ? 'Hoàn thành!' : 'Gặp lỗi', status);
+      showBubble(msg, 6000);
+    } else {
+      setMiniPill('');
+      if (msg) showBubble(msg, 3500);
+    }
+
+    if (clip) {
+      currentMode = 'work';
+      movePlan = null;
+      playClip(clip, {
+        loop: isOngoing,
+        onEnded: () => {
+          if (!isOngoing) {
+            currentMode = 'auto';
+            setMiniPill('');
+            scheduleNextAuto();
+          }
+        },
+      });
+    }
+
+    workDecayTimer = setTimeout(() => {
+      if (currentMode === 'work') {
+        currentMode = 'auto';
+        setMiniPill('');
+        showBubble('');
+        scheduleNextAuto();
+      }
+    }, isOngoing ? 90000 : 8000);
+  }
+
+  async function pollAgentState() {
+    try {
+      const res = await fetch(`/api/state?since=${lastHookSeq}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.unchanged) return;
+      lastHookSeq = data.seq || 0;
+      applyAgentState(data);
+    } catch {}
+  }
+
+  // Click-through control: capture mouse ONLY inside hit-box
+  elHit.addEventListener('mouseenter', () => {
+    api?.setIgnoreMouse(false);
+  });
+  elHit.addEventListener('mouseleave', () => {
+    if (!dragging) api?.setIgnoreMouse(true);
+  });
+
+  // Drag & click on hit-box
+  elHit.addEventListener('pointerdown', (e) => {
+    if (e.button === 2) return;
+    if (e.button !== 0) return;
+    elHit.setPointerCapture(e.pointerId);
+    dragging = true;
+    moved = false;
+    startX = e.screenX;
+    startY = e.screenY;
+    samples = [{ x: e.screenX, y: e.screenY, t: performance.now() }];
+    movePlan = null;
+    elHit.classList.add('dragging');
+    api?.startDrag(e.screenX, e.screenY);
+  });
+
+  elHit.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const dx = e.screenX - startX;
+    const dy = e.screenY - startY;
+    if (!moved && Math.hypot(dx, dy) > 6) {
+      moved = true;
+      if (cfg?.animations.drag.length) {
+        currentMode = 'drag';
+        playClip(pick(cfg.animations.drag), { loop: true });
+      }
+    }
+    if (moved) {
+      api?.moveDrag(e.screenX, e.screenY);
+    }
+    samples.push({ x: e.screenX, y: e.screenY, t: performance.now() });
+    if (samples.length > 6) samples.shift();
+  });
+
+  function finishDrag(e) {
+    if (!dragging) return;
+    dragging = false;
+    elHit.classList.remove('dragging');
+    try { elHit.releasePointerCapture(e.pointerId); } catch {}
+
+    if (!moved) {
+      api?.endDrag(0, 0);
+      onClickPet();
+      return;
+    }
+
+    const now = performance.now();
+    const recent = samples.filter((s) => now - s.t < 110);
+    let vx = 0;
+    let vy = 0;
+    if (recent.length >= 2) {
+      const a = recent[0];
+      const b = recent[recent.length - 1];
+      const dt = Math.max(0.016, (b.t - a.t) / 1000);
+      vx = ((b.x - a.x) / dt) * 0.85;
+      vy = ((b.y - a.y) / dt) * 0.85;
+    }
+    api?.endDrag(vx, vy);
+    if (currentMode === 'drag') {
+      currentMode = 'auto';
+      scheduleNextAuto();
+    }
+  }
+
+  elHit.addEventListener('pointerup', finishDrag);
+  elHit.addEventListener('pointercancel', finishDrag);
+
+  elHit.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    api?.openMenu({
+      sleeping: currentMode === 'sleep-start' || currentMode === 'sleep-loop',
+      followAgent,
+      soundEnabled,
+    });
+  });
+
+  // Commands from Electron context menu
+  api?.onCommand((cmd) => {
+    if (!cmd || !cfg) return;
+    if (cmd.type === 'resize' && cmd.petWidth) {
+      setPetSize(cmd.petWidth);
+    } else if (cmd.type === 'random') {
+      clearTimeout(workDecayTimer);
+      setMiniPill('');
+      currentMode = 'auto';
+      scheduleNextAuto();
+    } else if (cmd.type === 'play' && cmd.clip) {
+      clearTimeout(workDecayTimer);
+      setMiniPill('');
+      currentMode = 'manual';
+      movePlan = null;
+      playClip(cmd.clip, {
+        noMirror: Boolean(cmd.noMirror),
+        onEnded: () => {
+          currentMode = 'auto';
+          scheduleNextAuto();
+        },
+      });
+    } else if (cmd.type === 'test-status') {
+      applyAgentState({
+        seq: ++lastHookSeq,
+        ts: Date.now(),
+        serverNow: Date.now(),
+        status: cmd.status,
+        tier: cmd.tier,
+        message: cmd.message,
+      });
+    } else if (cmd.type === 'toggle-sleep') {
+      if (currentMode === 'sleep-start' || currentMode === 'sleep-loop') wakeUp();
+      else enterSleep();
+    } else if (cmd.type === 'toggle-follow') {
+      followAgent = !followAgent;
+      if (!followAgent && currentMode === 'work') {
+        clearTimeout(workDecayTimer);
+        currentMode = 'auto';
+        setMiniPill('');
+        showBubble('Đã tạm tắt theo dõi Agent~', 2500);
+        scheduleNextAuto();
+      } else if (followAgent) {
+        showBubble('Đã bật theo dõi Agent nè!', 2500);
+      }
+    } else if (cmd.type === 'toggle-sound') {
+      soundEnabled = !soundEnabled;
+      if (soundEnabled) playClickSound();
+    }
+  });
+
+  api?.onBoundsEvent((ev) => {
+    if (!ev || !cfg) return;
+    if (ev.type === 'impact' && cfg.animations.impacts.length && currentMode !== 'work') {
+      currentMode = 'impact';
+      movePlan = null;
+      showBubble('Ái da… đụng tường rồi!', 2400);
+      playClip(pick(cfg.animations.impacts), {
+        onEnded: () => {
+          currentMode = 'auto';
+          scheduleNextAuto();
+        },
+      });
+    } else if (ev.type === 'wall-x' && movePlan) {
+      movePlan.vx = ev.hitRight ? -Math.abs(movePlan.vx) : Math.abs(movePlan.vx);
+      facing = movePlan.vx < 0 ? 1 : -1;
+      renderVisualTransform();
+    }
+  });
+
+  // Animation tick (squash + walking nudge)
+  let lastTs = performance.now();
+  function tick(now) {
+    const dt = Math.min(0.05, (now - lastTs) / 1000);
+    lastTs = now;
+    renderVisualTransform();
+    if (movePlan && !dragging && now >= movePlan.startAt && now <= movePlan.endAt) {
+      api?.nudgeX(movePlan.vx * dt);
+    }
+    requestAnimationFrame(tick);
+  }
+
+  async function boot() {
+    setPetSize(petWidth);
+    try {
+      const res = await fetch('/api/config');
+      if (!res.ok) return;
+      cfg = await res.json();
+    } catch {
+      return;
+    }
+    if (!cfg || cfg.clipCount === 0) return;
+    scheduleNextAuto();
+    await pollAgentState();
+    setInterval(pollAgentState, POLL_MS);
+    requestAnimationFrame(tick);
+  }
+
+  boot();
+})();

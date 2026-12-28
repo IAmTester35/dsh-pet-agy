@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bé hầu cá voi — Overlay</title>
+  <link rel="stylesheet" href="/overlay.css">
+</head>
+<body>
+  <div id="overlay-root" class="overlay-root">
+    <div id="bubble" class="bubble hidden" role="status" aria-live="polite"></div>
+
+    <div id="pet-stage" class="pet-stage">
+      <div id="pet-visual" class="pet-visual">
+        <video id="vid-a" class="pet-video active" muted playsinline preload="auto"></video>
+        <video id="vid-b" class="pet-video" muted playsinline preload="auto"></video>
+      </div>
+      <div id="hit-box" class="hit-box" title="Bé hầu cá voi — Bấm để chọc, kéo để di chuyển, chuột phải để mở menu"></div>
+    </div>
+
+    <div id="mini-pill" class="mini-pill hidden">
+      <span id="mini-dot" class="mini-dot"></span>
+      <span id="mini-text"></span>
+    </div>
+  </div>
+  <script src="/overlay.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+# Runtime state, browser cache, downloaded vendor assets & Electron binary
+.runtime/
+vendor/
+electron/
+node_modules/
+__pycache__/
+*.pyc
+*.tmp
+.DS_Store
+Thumbs.db

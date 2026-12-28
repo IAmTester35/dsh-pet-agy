@@ -1,0 +1,156 @@
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: transparent !important;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.overlay-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: 10px;
+  pointer-events: none;
+}
+
+.bubble {
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  transform: translateX(-50%);
+  max-width: calc(100% - 16px);
+  min-width: 100px;
+  padding: 7px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.96);
+  color: #1b2438;
+  border: 1.5px solid rgba(91, 140, 255, 0.38);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: none;
+  z-index: 20;
+  animation: popIn 170ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  transform: translateX(-50%);
+  border: 6px solid transparent;
+  border-top-color: rgba(255, 255, 255, 0.96);
+}
+
+.bubble.hidden {
+  display: none;
+}
+
+@keyframes popIn {
+  from { opacity: 0; transform: translateX(-50%) translateY(5px) scale(0.92); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+
+.pet-stage {
+  position: relative;
+  width: 280px;
+  height: 158px;
+  pointer-events: none;
+}
+
+.pet-visual {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-origin: center bottom;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.pet-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 90ms linear;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.28));
+}
+
+.pet-video.active {
+  opacity: 1;
+}
+
+/* Hit-box centered over the chibi body so transparent outer margins stay click-through */
+.hit-box {
+  position: absolute;
+  left: 25%;
+  top: 10%;
+  width: 50%;
+  height: 88%;
+  border-radius: 36% 36% 24% 24%;
+  cursor: grab;
+  pointer-events: auto;
+}
+
+.hit-box.dragging {
+  cursor: grabbing;
+}
+
+.mini-pill {
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(18, 22, 34, 0.82);
+  color: #e2e8f0;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  font-size: 10px;
+  font-weight: 500;
+  white-space: nowrap;
+  max-width: calc(100% - 20px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  backdrop-filter: blur(6px);
+}
+
+.mini-pill.hidden {
+  display: none;
+}
+
+.mini-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #60a5fa;
+}
+
+.mini-dot.working { background: #fbbf24; }
+.mini-dot.success { background: #34d399; }
+.mini-dot.error { background: #f87171; }
+.mini-dot.sleep { background: #a78bfa; }
