@@ -29,7 +29,7 @@ html, body {
 .bubble {
   position: absolute;
   left: 50%;
-  top: 6px;
+  bottom: calc(18px + var(--pet-h, 158px) * 0.78);
   transform: translateX(-50%);
   max-width: calc(100% - 16px);
   min-width: 100px;
@@ -92,7 +92,6 @@ html, body {
   opacity: 0;
   transition: opacity 90ms linear;
   pointer-events: none;
-  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.28));
 }
 
 .pet-video.active {

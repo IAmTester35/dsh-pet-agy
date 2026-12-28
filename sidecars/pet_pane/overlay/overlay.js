@@ -29,9 +29,16 @@
   let workDecayTimer = null;
   let bubbleTimer = null;
   let playToken = 0;
+  let currentClipName = '';
+  let currentClipLoop = false;
+  let pendingLoadHandler = null;
+  let pendingLoadVid = null;
   let clickAudio = null;
   let movePlan = null; // { vx, startAt, endAt }
   let squashUntil = 0;
+  let rafId = 0;
+  let lastTickTs = 0;
+  let lastTransformKey = '';
 
   // Drag tracking
   let dragging = false;
@@ -44,8 +51,10 @@
 
   function setPetSize(w) {
     petWidth = Math.max(180, Math.min(380, Math.round(w)));
+    const petHeight = Math.round(petWidth * ASPECT);
     elStage.style.width = `${petWidth}px`;
-    elStage.style.height = `${Math.round(petWidth * ASPECT)}px`;
+    elStage.style.height = `${petHeight}px`;
+    $('overlay-root')?.style.setProperty('--pet-h', `${petHeight}px`);
   }
 
   function showBubble(text, ms = 4500) {
@@ -93,12 +102,33 @@
       sx = facing * (1 + wave * 0.14);
       sy = 1 - wave * 0.12;
     }
-    elVisual.style.transform = `scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+    const key = `${sx.toFixed(3)},${sy.toFixed(3)}`;
+    if (key !== lastTransformKey) {
+      lastTransformKey = key;
+      elVisual.style.transform = `scale(${key})`;
+    }
+  }
+
+  function ensureTick() {
+    if (rafId) return;
+    lastTickTs = performance.now();
+    rafId = requestAnimationFrame(tick);
   }
 
   function playClip(name, { loop = false, noMirror = false, onEnded = null } = {}) {
     if (!name) return;
+    // Avoid restarting/flickering the exact same looping clip on repeated hook events
+    if (loop && currentClipLoop && currentClipName === name) {
+      return;
+    }
     const token = ++playToken;
+    if (pendingLoadVid && pendingLoadHandler) {
+      pendingLoadVid.removeEventListener('loadeddata', pendingLoadHandler);
+      pendingLoadVid = null;
+      pendingLoadHandler = null;
+    }
+    currentClipName = name;
+    currentClipLoop = Boolean(loop);
     if (noMirror) {
       facing = 1;
       renderVisualTransform();
@@ -107,14 +137,21 @@
     const nextIdx = 1 - activeVidIdx;
     const nextVid = videos[nextIdx];
     const prevVid = videos[activeVidIdx];
+    const targetSrc = `/api/webm?name=${encodeURIComponent(name)}`;
 
     nextVid.onended = null;
     nextVid.onerror = null;
     nextVid.loop = loop;
-    nextVid.src = `/api/webm?name=${encodeURIComponent(name)}`;
+    nextVid.pause();
+    nextVid.src = targetSrc;
 
     const swapIn = () => {
+      if (pendingLoadVid === nextVid) {
+        pendingLoadVid = null;
+        pendingLoadHandler = null;
+      }
       if (token !== playToken) return;
+      nextVid.currentTime = 0;
       nextVid.play().catch(() => {});
       nextVid.classList.add('active');
       prevVid.classList.remove('active');
@@ -124,19 +161,24 @@
       activeVidIdx = nextIdx;
       nextVid.onended = () => {
         if (token !== playToken || loop) return;
+        currentClipLoop = false;
         if (onEnded) onEnded();
       };
     };
 
-    if (nextVid.readyState >= 2) {
-      swapIn();
-    } else {
-      nextVid.addEventListener('loadeddata', swapIn, { once: true });
-      nextVid.load();
-    }
+    pendingLoadVid = nextVid;
+    pendingLoadHandler = swapIn;
+    nextVid.addEventListener('loadeddata', swapIn, { once: true });
+    nextVid.load();
 
     nextVid.onerror = () => {
+      if (pendingLoadVid === nextVid) {
+        pendingLoadVid = null;
+        pendingLoadHandler = null;
+      }
       if (token !== playToken) return;
+      currentClipLoop = false;
+      currentClipName = '';
       if (onEnded) setTimeout(onEnded, 600);
     };
   }
@@ -200,6 +242,7 @@
         startAt: now + lead,
         endAt: now + lead + 4200,
       };
+      ensureTick();
       playClip(act.name, {
         onEnded: () => {
           movePlan = null;
@@ -263,6 +306,7 @@
       return;
     }
     squashUntil = performance.now() + 260;
+    ensureTick();
     showBubble(pick(cfg.texts.clicks), 3200);
     const clip = pick(cfg.animations.clicks);
     if (clip && currentMode !== 'work') {
@@ -510,16 +554,19 @@
     }
   });
 
-  // Animation tick (squash + walking nudge)
-  let lastTs = performance.now();
+  // On-demand animation tick (stops completely when idle to save CPU/GPU)
   function tick(now) {
-    const dt = Math.min(0.05, (now - lastTs) / 1000);
-    lastTs = now;
+    rafId = 0;
+    const dt = Math.min(0.05, (now - lastTickTs) / 1000);
+    lastTickTs = now;
     renderVisualTransform();
-    if (movePlan && !dragging && now >= movePlan.startAt && now <= movePlan.endAt) {
+    const walking = Boolean(movePlan && !dragging && now <= movePlan.endAt);
+    if (walking && now >= movePlan.startAt) {
       api?.nudgeX(movePlan.vx * dt);
     }
-    requestAnimationFrame(tick);
+    if (now < squashUntil || walking) {
+      rafId = requestAnimationFrame(tick);
+    }
   }
 
   async function boot() {
@@ -535,7 +582,6 @@
     scheduleNextAuto();
     await pollAgentState();
     setInterval(pollAgentState, POLL_MS);
-    requestAnimationFrame(tick);
   }
 
   boot();

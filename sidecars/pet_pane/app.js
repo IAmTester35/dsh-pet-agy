@@ -51,6 +51,9 @@
   let bubbleTimer = null;
   let movePlan = null; // { vx, startAt, endAt }
   let playToken = 0;
+  let currentClipLoop = false;
+  let pendingLoadVid = null;
+  let pendingLoadHandler = null;
   let clickAudio = null;
 
   // Physics & Transform state
@@ -166,8 +169,15 @@
    */
   function playClip(name, { loop = false, noMirror = false, onEnded = null } = {}) {
     if (!name) return;
+    if (loop && currentClipLoop && currentClip === name) return;
     const token = ++playToken;
+    if (pendingLoadVid && pendingLoadHandler) {
+      pendingLoadVid.removeEventListener('loadeddata', pendingLoadHandler);
+      pendingLoadVid = null;
+      pendingLoadHandler = null;
+    }
     currentClip = name;
+    currentClipLoop = Boolean(loop);
     if (noMirror) {
       phys.facing = 1;
     }
@@ -181,10 +191,16 @@
     nextVid.onended = null;
     nextVid.onerror = null;
     nextVid.loop = loop;
+    nextVid.pause();
     nextVid.src = clipUrl(name);
 
     const swapIn = () => {
+      if (pendingLoadVid === nextVid) {
+        pendingLoadVid = null;
+        pendingLoadHandler = null;
+      }
       if (token !== playToken) return;
+      nextVid.currentTime = 0;
       nextVid.play().catch(() => {});
       nextVid.classList.add('active');
       prevVid.classList.remove('active');
@@ -196,19 +212,24 @@
       activeVidIdx = nextIdx;
       nextVid.onended = () => {
         if (token !== playToken || loop) return;
+        currentClipLoop = false;
         if (onEnded) onEnded();
       };
     };
 
-    if (nextVid.readyState >= 2) {
-      swapIn();
-    } else {
-      nextVid.addEventListener('loadeddata', swapIn, { once: true });
-      nextVid.load();
-    }
+    pendingLoadVid = nextVid;
+    pendingLoadHandler = swapIn;
+    nextVid.addEventListener('loadeddata', swapIn, { once: true });
+    nextVid.load();
 
     nextVid.onerror = () => {
+      if (pendingLoadVid === nextVid) {
+        pendingLoadVid = null;
+        pendingLoadHandler = null;
+      }
       if (token !== playToken) return;
+      currentClipLoop = false;
+      currentClip = '';
       if (onEnded) setTimeout(onEnded, 500);
     };
   }

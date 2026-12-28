@@ -8,3 +8,4 @@ __pycache__/
 *.tmp
 .DS_Store
 Thumbs.db
+sidecars/pet_pane/overlay/mac-tracker-native
