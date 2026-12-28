@@ -17,7 +17,9 @@ const USER_DATA_DIR = process.env.AGY_PET_USER_DATA || '';
 if (USER_DATA_DIR) {
   app.setPath('userData', USER_DATA_DIR);
 }
-app.disableHardwareAcceleration(); // crisp transparent WebM alpha on Windows DWM without GPU flicker
+if (process.platform === 'win32') {
+  app.disableHardwareAcceleration(); // crisp transparent WebM alpha on Windows DWM without GPU flicker
+}
 app.commandLine.appendSwitch('disable-http-cache');
 
 const BUBBLE_HEADROOM = 92;
@@ -228,28 +230,50 @@ function findRealPythonExe() {
 }
 
 function startWindowTracker() {
-  const pyScript = path.join(__dirname, 'win-tracker.py');
-  const psScript = path.join(__dirname, 'win-tracker.ps1');
-  const pythonExe = findRealPythonExe();
+  if (process.platform === 'darwin') {
+    const macScript = path.join(__dirname, 'mac-tracker.mjs');
+    if (fs.existsSync(macScript)) {
+      console.log('[win-tracker] macOS detected; using mac-tracker.mjs via bundled Electron Node');
+      tracker = spawn(process.execPath, [macScript, String(process.pid)], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+      });
+    } else {
+      agyBounds = screen.getPrimaryDisplay().workArea;
+      agyVisible = true;
+      updateVisibility();
+      return;
+    }
+  } else if (process.platform === 'win32') {
+    const pyScript = path.join(__dirname, 'win-tracker.py');
+    const psScript = path.join(__dirname, 'win-tracker.ps1');
+    const pythonExe = findRealPythonExe();
 
-  if (pythonExe) {
-    console.log(`[win-tracker] using ${pythonExe}`);
-    tracker = spawn(pythonExe, [pyScript, String(process.pid)], {
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-  } else if (fs.existsSync(psScript)) {
-    console.log('[win-tracker] python not found; using Windows PowerShell fallback');
-    tracker = spawn(
-      'powershell.exe',
-      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', psScript, '-OwnPid', String(process.pid)],
-      {
+    if (pythonExe) {
+      console.log(`[win-tracker] using ${pythonExe}`);
+      tracker = spawn(pythonExe, [pyScript, String(process.pid)], {
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
-      },
-    );
+      });
+    } else if (fs.existsSync(psScript)) {
+      console.log('[win-tracker] python not found; using Windows PowerShell fallback');
+      tracker = spawn(
+        'powershell.exe',
+        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', psScript, '-OwnPid', String(process.pid)],
+        {
+          windowsHide: true,
+          stdio: ['ignore', 'pipe', 'pipe'],
+        },
+      );
+    } else {
+      console.error('[win-tracker] No tracker runtime available; falling back to primary workArea.');
+      agyBounds = screen.getPrimaryDisplay().workArea;
+      agyVisible = true;
+      updateVisibility();
+      return;
+    }
   } else {
-    console.error('[win-tracker] No tracker runtime available; falling back to primary workArea.');
+    // Linux or other platforms: anchor cleanly to primary display workArea
     agyBounds = screen.getPrimaryDisplay().workArea;
     agyVisible = true;
     updateVisibility();
@@ -276,14 +300,18 @@ function startWindowTracker() {
         const msg = JSON.parse(line);
         const prevVis = agyVisible;
         agyVisible = Boolean(msg.visible);
-        if (agyVisible && Number.isFinite(msg.left) && Number.isFinite(msg.right)) {
-          const physRect = {
-            x: msg.left,
-            y: msg.top,
-            width: Math.max(200, msg.right - msg.left),
-            height: Math.max(150, msg.bottom - msg.top),
-          };
-          agyBounds = screen.screenToDipRect(win, physRect);
+        if (agyVisible) {
+          if (msg.fallback) {
+            agyBounds = screen.getPrimaryDisplay().workArea;
+          } else if (Number.isFinite(msg.left) && Number.isFinite(msg.right)) {
+            const rect = {
+              x: msg.left,
+              y: msg.top,
+              width: Math.max(200, msg.right - msg.left),
+              height: Math.max(150, msg.bottom - msg.top),
+            };
+            agyBounds = msg.unit === 'dip' ? rect : screen.screenToDipRect(win, rect);
+          }
         }
         if (prevVis !== agyVisible) {
           console.log(`[win-tracker] visible=${agyVisible} bounds=${JSON.stringify(agyBounds)}`);
@@ -396,6 +424,7 @@ function createWindow() {
     maximizable: false,
     skipTaskbar: true,
     alwaysOnTop: true,
+    ...(process.platform === 'darwin' ? { type: 'panel' } : {}),
     backgroundColor: '#00000000',
     webPreferences: {
       preload: path.join(__dirname, 'preload-overlay.cjs'),
@@ -406,6 +435,9 @@ function createWindow() {
   });
 
   win.setAlwaysOnTop(true, 'floating');
+  if (process.platform === 'darwin') {
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  }
   win.setIgnoreMouseEvents(true, { forward: true });
 
   const url = OVERLAY_URL || 'about:blank';
@@ -529,6 +561,9 @@ process.stdin.on('data', (chunk) => {
 });
 
 app.whenReady().then(() => {
+  if (process.platform === 'darwin' && app.dock) {
+    app.dock.hide();
+  }
   createWindow();
   startWindowTracker();
 
