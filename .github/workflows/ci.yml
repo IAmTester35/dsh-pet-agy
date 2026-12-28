@@ -43,14 +43,3 @@ jobs:
           echo "SH OK: install.sh"
           python3 -m py_compile sidecars/pet_pane/overlay/win-tracker.py
           echo "PY OK: win-tracker.py"
-
-  macos-tracker:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Compile native Swift window tracker
-        run: |
-          set -euo pipefail
-          swiftc -O sidecars/pet_pane/overlay/mac-tracker.swift -o /tmp/mac-tracker-native
-          ls -lh /tmp/mac-tracker-native

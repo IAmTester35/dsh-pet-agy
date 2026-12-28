@@ -1,0 +1,27 @@
+name: macOS Tracker Check
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "sidecars/pet_pane/overlay/mac-tracker.swift"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "sidecars/pet_pane/overlay/mac-tracker.swift"
+  workflow_dispatch:
+
+jobs:
+  macos-tracker:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile native Swift window tracker
+        run: |
+          set -euo pipefail
+          swiftc -O sidecars/pet_pane/overlay/mac-tracker.swift -o /tmp/mac-tracker-native
+          ls -lh /tmp/mac-tracker-native
