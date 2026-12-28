@@ -23,6 +23,7 @@
   let soundEnabled = false;
   let autoSleepEnabled = true;
   let longTaskChimeEnabled = true;
+  let personality = 'cute'; // 'cute' | 'roast' | 'silent'
   let lastActivityAt = Date.now();
   let autoSleepTimer = null;
   let audioCtx = null;
@@ -54,6 +55,104 @@
 
   const pick = (arr) => (Array.isArray(arr) && arr.length ? arr[Math.floor(Math.random() * arr.length)] : null);
 
+  const ROAST_TEXTS = {
+    greeting: [
+      'Lại mở máy fix bug cũ hả ông?',
+      'Chào dev! Hôm nay nhớ đừng push thẳng lên main nhé~',
+    ],
+    thinking: [
+      'Đợi xíu, đang gỡ mớ mì tôm của ông…',
+      'Để coi ai viết đoạn này mà rối dữ vậy…',
+      'Đang suy nghĩ cách cứu ca này…',
+    ],
+    coding: [
+      'Sửa 1 bug, đẻ 2 bug mới nè~',
+      'Đang gõ lại cho sạch mắt chút…',
+      'Chạm vào file này là hồi hộp nha~',
+    ],
+    research: [
+      'Đang đọc lại code cũ xem hồi xưa ông nghĩ gì…',
+      'Đang lục tài liệu, đỡ hơn đoán mò ha~',
+      'Ghi chép lại kẻo lát quên sạch…',
+    ],
+    testing: [
+      'Chạy test rồi đó, cầu nguyện đi!',
+      'Đang build… chuẩn bị tinh thần thấy màu đỏ chưa?',
+    ],
+    git: [
+      'Lại Git nữa, đừng force-push nhầm nhánh nha!',
+      'Đang dọn Git, mong là không có conflict…',
+    ],
+    terminal: [
+      'Đang bấm terminal lạch cạch nè…',
+      'Chạy lệnh rồi, đừng bấm Ctrl+C vội nha~',
+    ],
+    working: [
+      'Đang cày thay ông đây, ngồi im xem đi~',
+      'Đợi xíu, làm nhanh hơn ông gõ rồi đó!',
+    ],
+    result: [
+      'Xong 1 bước, chưa nổ gì cả~',
+      'Ổn áp rồi, đi tiếp thôi!',
+    ],
+    waiting: [
+      'Bấm xác nhận đi ông, tui chờ mỏi chân rồi!',
+      'Đọc kỹ rồi hãy bấm đồng ý nha~',
+    ],
+    celebrate: [
+      'Xong rồi, nhớ git commit kẻo bay màu!',
+      'Ngon lành! Đừng táy máy sửa thêm nữa nha~',
+    ],
+    celebrate_brief: [
+      'Xanh rồi đó, đẩy prod luôn hay gì?',
+      'Ơ kìa test xanh lè, không phải mơ đâu!',
+    ],
+    rage: [
+      'Đỏ lòm kìa, đừng bảo trên máy em vẫn chạy nha!',
+      'Test gãy rồi! Ai bảo không viết unit test sớm!',
+    ],
+    error: [
+      'Toang rồi ông giáo ơi, xem lỗi đi!',
+      'Bị lỗi kìa, bình tĩnh hít sâu rồi debug~',
+    ],
+    clicks: [
+      'Lo code đi, chọc hoài deadline tới nơi!',
+      'Chọc tui không fix được bug đâu nha~',
+      'Rảnh tay thì viết thêm test đi ông!',
+      'Đừng đổ lỗi cho AI, chọc tui hoài vậy?',
+    ],
+    impact: [
+      'Ném mạnh thế, stress vì bug hả?!',
+      'Ái da! Đừng trút giận lên bé chứ!',
+    ],
+    yawn: [
+      'Chủ nhân đi uống trà sữa bỏ tui ở đây à… ngủ luôn.',
+      'Ngáp… không thấy gõ phím nữa, tui ngủ trước đây~',
+    ],
+    sleepStart: [
+      'Thôi đi ngủ, code tự chạy được thì chạy~',
+      'Tắt não đi ngủ đây, đừng gọi lúc đang bug nha.',
+    ],
+    sleepEnd: [
+      'Dậy rồi dậy rồi, lại tới giờ gánh team!',
+      'Ngủ chưa đã nữa, có bug gì khẩn cấp à?',
+    ],
+    canceled: [
+      'Dừng thì dừng, tưởng gì căng~',
+    ],
+  };
+
+  function resolveText(key, cuteFallback, durationSec = 0) {
+    if (personality === 'silent') return '';
+    if (personality === 'roast') {
+      const picked = pick(ROAST_TEXTS[key]);
+      if (picked) {
+        return key === 'celebrate' && durationSec >= 20 ? `${picked} (${durationSec}s)` : picked;
+      }
+    }
+    return cuteFallback || '';
+  }
+
   function setPetSize(w) {
     petWidth = Math.max(140, Math.min(460, Math.round(w)));
     elStage.style.width = `${petWidth}px`;
@@ -62,7 +161,7 @@
 
   function showBubble(text, ms = 4500) {
     clearTimeout(bubbleTimer);
-    if (!text) {
+    if (!text || personality === 'silent') {
       elBubble.classList.add('hidden');
       return;
     }
@@ -132,7 +231,7 @@
     if (yawnClip) {
       currentMode = 'yawn-sleep';
       movePlan = null;
-      showBubble('Ngáp… rảnh quá, bé đi chợp mắt xíu nha~', 4200);
+      showBubble(resolveText('yawn', 'Ngáp… rảnh quá, bé đi chợp mắt xíu nha~'), 4200);
       playClip(yawnClip, {
         onEnded: () => {
           if (currentMode === 'yawn-sleep') {
@@ -371,7 +470,7 @@
     movePlan = null;
     activeSleepSet = pick(cfg.animations.sleep);
     currentMode = 'sleep-start';
-    showBubble(pick(cfg.texts.sleepStart), 4000);
+    showBubble(resolveText('sleepStart', pick(cfg.texts.sleepStart)), 4000);
     const startClip = pick(activeSleepSet.start);
     const goLoop = () => {
       if (currentMode !== 'sleep-start') return;
@@ -386,7 +485,7 @@
     if (!cfg) return;
     if (currentMode !== 'sleep-start' && currentMode !== 'sleep-loop') return;
     currentMode = 'sleep-end';
-    showBubble(customMsg || pick(cfg.texts.sleepEnd), 3800);
+    showBubble(customMsg || resolveText('sleepEnd', pick(cfg.texts.sleepEnd)), 3800);
     const endClip = activeSleepSet ? pick(activeSleepSet.end) : null;
     if (endClip) {
       playClip(endClip, {
@@ -411,7 +510,7 @@
     }
     squashUntil = performance.now() + 260;
     ensureRaf();
-    showBubble(pick(cfg.texts.clicks), 3200);
+    showBubble(resolveText('clicks', pick(cfg.texts.clicks)), 3200);
     const clip = pick(cfg.animations.clicks);
     if (clip && currentMode !== 'work') {
       currentMode = 'click';
@@ -435,11 +534,12 @@
 
     if (status === 'greeting') {
       if (ageMs > 12000) return;
+      const greetMsg = resolveText('greeting', st.message || 'Chào chủ nhân! Bé sẵn sàng rồi nè~');
       if (currentMode === 'sleep-start' || currentMode === 'sleep-loop' || currentMode === 'yawn-sleep') {
-        wakeUp(st.message);
+        wakeUp(greetMsg);
         return;
       }
-      showBubble(st.message || 'Chào chủ nhân! Bé sẵn sàng rồi nè~', 4500);
+      showBubble(greetMsg, 4500);
       const wave = resolveActionClip('wave', -1) || pick(cfg.animations.clicks);
       if (wave) {
         currentMode = 'click';
@@ -457,7 +557,9 @@
     const tier = Number(st.tier);
     const actionKey = String(st.action || '');
     const clip = resolveActionClip(actionKey, tier);
-    const msg = st.message || pick(tier >= 0 ? cfg.texts.workStatus[tier] : null) || '';
+    const cuteMsg = st.message || pick(tier >= 0 ? cfg.texts.workStatus[tier] : null) || '';
+    const roastKey = actionKey || (status === 'idle' ? 'canceled' : status);
+    const msg = resolveText(roastKey, cuteMsg, Number(st.turnDurationSec) || 0);
     const isOngoing = status === 'thinking' || status === 'working' || status === 'result' || status === 'waiting';
     const isBriefCelebrate = actionKey === 'celebrate_brief';
     if (!isOngoing && ageMs > 12000) return;
@@ -593,6 +695,7 @@
       soundEnabled,
       autoSleepEnabled,
       longTaskChimeEnabled,
+      personality,
     });
   });
 
@@ -621,6 +724,10 @@
       if (typeof cmd.prefs.soundEnabled === 'boolean') soundEnabled = cmd.prefs.soundEnabled;
       if (typeof cmd.prefs.autoSleepEnabled === 'boolean') autoSleepEnabled = cmd.prefs.autoSleepEnabled;
       if (typeof cmd.prefs.longTaskChimeEnabled === 'boolean') longTaskChimeEnabled = cmd.prefs.longTaskChimeEnabled;
+      if (cmd.prefs.personality === 'cute' || cmd.prefs.personality === 'roast' || cmd.prefs.personality === 'silent') {
+        personality = cmd.prefs.personality;
+        if (personality === 'silent') showBubble('');
+      }
       return;
     }
     if (!cfg) return;
@@ -656,6 +763,19 @@
     } else if (cmd.type === 'toggle-sleep') {
       if (currentMode === 'sleep-start' || currentMode === 'sleep-loop' || currentMode === 'yawn-sleep') wakeUp();
       else enterSleep();
+    } else if (cmd.type === 'set-personality') {
+      const next = cmd.personality;
+      if (next === 'cute' || next === 'roast' || next === 'silent') {
+        personality = next;
+        api?.savePrefs({ personality });
+        if (personality === 'silent') {
+          showBubble('');
+        } else if (personality === 'roast') {
+          showBubble('Bật chế độ cà khịa rồi đó, chuẩn bị tinh thần đi dev~', 3200);
+        } else {
+          showBubble('Bé quay lại chế độ dễ thương rồi nè~', 3000);
+        }
+      }
     } else if (cmd.type === 'toggle-follow') {
       followAgent = !followAgent;
       api?.savePrefs({ followAgent });
@@ -688,7 +808,7 @@
     if (ev.type === 'impact' && cfg.animations.impacts.length && currentMode !== 'work') {
       currentMode = 'impact';
       movePlan = null;
-      showBubble('Ái da… đụng tường rồi!', 2400);
+      showBubble(resolveText('impact', 'Ái da… đụng tường rồi!'), 2400);
       playClip(pick(cfg.animations.impacts), {
         onEnded: () => {
           currentMode = 'auto';

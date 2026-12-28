@@ -427,6 +427,29 @@ function buildContextMenu(st) {
     },
     { type: 'separator' },
     {
+      label: 'Tính cách thoại',
+      submenu: [
+        {
+          label: 'Dễ thương',
+          type: 'radio',
+          checked: (st.personality || 'cute') === 'cute',
+          click: () => send({ type: 'set-personality', personality: 'cute' }),
+        },
+        {
+          label: 'Cà khịa dev',
+          type: 'radio',
+          checked: st.personality === 'roast',
+          click: () => send({ type: 'set-personality', personality: 'roast' }),
+        },
+        {
+          label: 'Im lặng (chỉ hoạt ảnh)',
+          type: 'radio',
+          checked: st.personality === 'silent',
+          click: () => send({ type: 'set-personality', personality: 'silent' }),
+        },
+      ],
+    },
+    {
       label: 'Theo dõi trạng thái Agent',
       type: 'checkbox',
       checked: st.followAgent !== false,

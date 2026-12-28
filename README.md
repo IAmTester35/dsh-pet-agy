@@ -50,7 +50,7 @@ Script cài đặt tự động làm 3 việc:
 
 Sau khi cài xong:
 - **Mở (hoặc khởi động lại) Antigravity Desktop** — bé sẽ tự hiện trong suốt ở góc dưới-phải cửa sổ Antigravity.
-- **Chuột phải lên bé** để đổi hoạt ảnh, thử các trạng thái Agent, bật/tắt theo dõi Agent, tự ngủ khi rảnh, báo âm xong task dài, chỉnh cỡ (`150px – 380px` hoặc giữ `Ctrl + cuộn chuột` trực tiếp trên bé, tự lưu vị trí & kích thước) hoặc đưa về góc dưới-phải.
+- **Chuột phải lên bé** để đổi hoạt ảnh, thử các trạng thái Agent, đổi **Tính cách thoại** (`Dễ thương` / `Cà khịa dev` / `Im lặng`), bật/tắt theo dõi Agent, tự ngủ khi rảnh, báo âm xong task dài, chỉnh cỡ (`150px – 380px` hoặc giữ `Ctrl + cuộn chuột` trực tiếp trên bé, tự lưu vị trí & kích thước) hoặc đưa về góc dưới-phải.
 
 ### Gỡ cài đặt
 
