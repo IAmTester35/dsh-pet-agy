@@ -100,7 +100,7 @@
   }
 
   function applySize(w, recenter = false) {
-    petWidth = Math.max(160, Math.min(460, Math.round(w)));
+    petWidth = Math.max(140, Math.min(460, Math.round(w)));
     petHeight = Math.round(petWidth * ASPECT);
     elActor.style.width = `${petWidth}px`;
     elActor.style.height = `${petHeight}px`;

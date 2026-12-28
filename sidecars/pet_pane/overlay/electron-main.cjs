@@ -22,9 +22,9 @@ if (process.platform === 'win32') {
 }
 app.commandLine.appendSwitch('disable-http-cache');
 
-const BUBBLE_HEADROOM = 64;
+const BUBBLE_HEADROOM = 56;
 const ASPECT = 9 / 16;
-const MIN_PET_WIDTH = 160;
+const MIN_PET_WIDTH = 140;
 const MAX_PET_WIDTH = 460;
 const PREFS_PATH = process.env.AGY_PET_PREFS_PATH || path.join(__dirname, '..', '..', '..', '.runtime', 'prefs.json');
 
@@ -60,8 +60,8 @@ const initialPrefs = loadPrefs();
 
 let win = null;
 let tracker = null;
-let petWidth = Math.max(MIN_PET_WIDTH, Math.min(MAX_PET_WIDTH, Math.round(Number(initialPrefs.petWidth) || 280)));
-let winW = petWidth + 32;
+let petWidth = Math.max(MIN_PET_WIDTH, Math.min(MAX_PET_WIDTH, Math.round(Number(initialPrefs.petWidth) || 240)));
+let winW = petWidth + 16;
 let winH = Math.round(petWidth * ASPECT) + BUBBLE_HEADROOM;
 
 // Current Antigravity window bounds in Electron DIP coordinates
@@ -70,9 +70,9 @@ let agyVisible = false;
 let manualHidden = false;
 let menuOpen = false;
 
-// Anchor offset relative to Antigravity's bottom-right corner
-let relRight = Number.isFinite(Number(initialPrefs.relRight)) ? Number(initialPrefs.relRight) : 18;
-let relBottom = Number.isFinite(Number(initialPrefs.relBottom)) ? Number(initialPrefs.relBottom) : 104;
+// Anchor offset relative to Antigravity's bottom-right visible character edge
+let relRight = Number.isFinite(Number(initialPrefs.relRight)) ? Number(initialPrefs.relRight) : 10;
+let relBottom = Number.isFinite(Number(initialPrefs.relBottom)) ? Number(initialPrefs.relBottom) : 72;
 
 // Drag & Throw physics (in DIP coordinates)
 let isDragging = false;
@@ -96,12 +96,20 @@ function isParentAlive() {
   }
 }
 
+// The 16:9 WebM frames have ~33% transparent margin on left/right of the chibi character.
+// Allowing controlled overhang lets the visible character tuck right against Antigravity's
+// edge on compact 14" screens instead of being pushed ~100px inward over chat content.
+function getOverhangX() {
+  return Math.round(petWidth * 0.22);
+}
+
 function clampToAgy(x, y) {
   if (!agyBounds) return { x, y, hitX: false, hitY: false, floorHit: false };
-  const minX = agyBounds.x + 4;
-  const maxX = Math.max(minX, agyBounds.x + agyBounds.width - winW - 4);
-  const minY = agyBounds.y + 36;
-  const maxY = Math.max(minY, agyBounds.y + agyBounds.height - winH - 12);
+  const ohX = getOverhangX();
+  const minX = agyBounds.x - ohX;
+  const maxX = Math.max(minX, agyBounds.x + agyBounds.width - winW + ohX);
+  const minY = agyBounds.y + 32;
+  const maxY = Math.max(minY, agyBounds.y + agyBounds.height - winH - 6);
 
   let nx = x;
   let ny = y;
@@ -120,18 +128,23 @@ function clampToAgy(x, y) {
 
 function syncRelFromPos(x, y) {
   if (!agyBounds) return;
-  relRight = Math.max(4, agyBounds.x + agyBounds.width - (x + winW));
-  relBottom = Math.max(12, agyBounds.y + agyBounds.height - (y + winH));
+  const ohX = getOverhangX();
+  relRight = Math.max(0, agyBounds.x + agyBounds.width + ohX - (x + winW));
+  relBottom = Math.max(6, agyBounds.y + agyBounds.height - (y + winH));
 }
 
 function applyAnchoredPosition() {
   if (!win || win.isDestroyed() || !agyBounds) return;
-  const rawX = agyBounds.x + agyBounds.width - winW - relRight;
+  const ohX = getOverhangX();
+  const rawX = agyBounds.x + agyBounds.width + ohX - winW - relRight;
   const rawY = agyBounds.y + agyBounds.height - winH - relBottom;
   const { x, y } = clampToAgy(rawX, rawY);
   physX = x;
   physY = y;
+  // On Windows Electron, resizable:false blocks setBounds() from changing width/height.
+  win.setResizable(true);
   win.setBounds({ x: Math.round(x), y: Math.round(y), width: winW, height: winH });
+  win.setResizable(false);
 }
 
 function updateVisibility() {
@@ -366,10 +379,13 @@ function startWindowTracker() {
 
 function resizeOverlay(nextPetWidth) {
   petWidth = Math.max(MIN_PET_WIDTH, Math.min(MAX_PET_WIDTH, Math.round(nextPetWidth)));
-  winW = petWidth + 32;
+  winW = petWidth + 16;
   winH = Math.round(petWidth * ASPECT) + BUBBLE_HEADROOM;
   scheduleSavePrefs();
   if (win && !win.isDestroyed()) {
+    win.setResizable(true);
+    win.setContentSize(winW, winH);
+    win.setResizable(false);
     applyAnchoredPosition();
     win.webContents.send('pet:cmd', { type: 'resize', petWidth });
   }
@@ -426,19 +442,19 @@ function buildContextMenu(st) {
         { label: 'Phóng to (+20px)', enabled: petWidth < MAX_PET_WIDTH, click: () => resizeOverlay(petWidth + 20) },
         { label: 'Thu nhỏ (-20px)', enabled: petWidth > MIN_PET_WIDTH, click: () => resizeOverlay(petWidth - 20) },
         { type: 'separator' },
-        { label: 'Rất nhỏ (180px)', type: 'radio', checked: petWidth === 180, click: () => resizeOverlay(180) },
-        { label: 'Nhỏ (220px)', type: 'radio', checked: petWidth === 220, click: () => resizeOverlay(220) },
-        { label: 'Vừa (280px)', type: 'radio', checked: petWidth === 280, click: () => resizeOverlay(280) },
-        { label: 'Lớn (340px)', type: 'radio', checked: petWidth === 340, click: () => resizeOverlay(340) },
-        { label: 'Rất lớn (420px)', type: 'radio', checked: petWidth === 420, click: () => resizeOverlay(420) },
+        { label: 'Siêu gọn (150px)', type: 'radio', checked: petWidth === 150, click: () => resizeOverlay(150) },
+        { label: 'Nhỏ (190px)', type: 'radio', checked: petWidth === 190, click: () => resizeOverlay(190) },
+        { label: 'Vừa (240px)', type: 'radio', checked: petWidth === 240, click: () => resizeOverlay(240) },
+        { label: 'Lớn (300px)', type: 'radio', checked: petWidth === 300, click: () => resizeOverlay(300) },
+        { label: 'Rất lớn (380px)', type: 'radio', checked: petWidth === 380, click: () => resizeOverlay(380) },
       ],
     },
     {
       label: 'Đưa về góc dưới-phải',
       click: () => {
         stopPhysics();
-        relRight = 18;
-        relBottom = 104;
+        relRight = 10;
+        relBottom = 72;
         scheduleSavePrefs();
         applyAnchoredPosition();
       },
@@ -567,8 +583,9 @@ ipcMain.on('pet:set-size', (_ev, w) => resizeOverlay(w));
 ipcMain.on('pet:reset-corner', () => {
   stopPhysics();
   manualHidden = false;
-  relRight = 18;
-  relBottom = 104;
+  relRight = 10;
+  relBottom = 72;
+  scheduleSavePrefs();
   updateVisibility();
   applyAnchoredPosition();
 });
@@ -594,8 +611,9 @@ process.stdin.on('data', (chunk) => {
       } else if (cmd.type === 'reset') {
         stopPhysics();
         manualHidden = false;
-        relRight = 18;
-        relBottom = 104;
+        relRight = 10;
+        relBottom = 72;
+        scheduleSavePrefs();
         updateVisibility();
         applyAnchoredPosition();
       } else if (cmd.type === 'resize' && cmd.petWidth) {

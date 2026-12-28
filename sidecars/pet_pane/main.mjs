@@ -487,7 +487,7 @@ app.api('/api/overlay-control', (data) => {
     return { ok: true, running: Boolean(overlayProc && !overlayProc.killed), visible: true };
   }
   if (action === 'resize' && Number.isFinite(Number(data?.petWidth))) {
-    const w = Math.max(160, Math.min(460, Math.round(Number(data.petWidth))));
+    const w = Math.max(140, Math.min(460, Math.round(Number(data.petWidth))));
     sendOverlayCmd({ type: 'resize', petWidth: w });
     return { ok: true, petWidth: w };
   }

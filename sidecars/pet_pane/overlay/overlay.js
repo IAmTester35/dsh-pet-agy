@@ -17,7 +17,7 @@
 
   let activeVidIdx = 0;
   let cfg = null;
-  let petWidth = 280;
+  let petWidth = 240;
   let followAgent = true;
   let soundEnabled = false;
   let facing = 1;
@@ -45,7 +45,7 @@
   const pick = (arr) => (Array.isArray(arr) && arr.length ? arr[Math.floor(Math.random() * arr.length)] : null);
 
   function setPetSize(w) {
-    petWidth = Math.max(160, Math.min(460, Math.round(w)));
+    petWidth = Math.max(140, Math.min(460, Math.round(w)));
     elStage.style.width = `${petWidth}px`;
     elStage.style.height = `${Math.round(petWidth * ASPECT)}px`;
   }
@@ -499,7 +499,7 @@
     if (!e.ctrlKey) return;
     e.preventDefault();
     const delta = e.deltaY < 0 ? 15 : -15;
-    const next = Math.max(160, Math.min(460, petWidth + delta));
+    const next = Math.max(140, Math.min(460, petWidth + delta));
     if (next !== petWidth) {
       setPetSize(next);
       api?.setSize(next);
