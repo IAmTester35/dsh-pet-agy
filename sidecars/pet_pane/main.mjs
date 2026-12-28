@@ -338,6 +338,7 @@ function startOverlay() {
   childEnv.AGY_PET_URL = `http://127.0.0.1:${boundPort}/overlay`;
   childEnv.AGY_PET_PARENT_PID = String(process.pid);
   childEnv.AGY_PET_USER_DATA = ELECTRON_USER_DATA;
+  childEnv.AGY_PET_PREFS_PATH = join(STATE_DIR, 'prefs.json');
 
   const child = spawn(exe, [entry], {
     cwd: OVERLAY_DIR,
@@ -484,6 +485,11 @@ app.api('/api/overlay-control', (data) => {
     overlayVisible = true;
     sendOverlayCmd({ type: 'reset' });
     return { ok: true, running: Boolean(overlayProc && !overlayProc.killed), visible: true };
+  }
+  if (action === 'resize' && Number.isFinite(Number(data?.petWidth))) {
+    const w = Math.max(160, Math.min(460, Math.round(Number(data.petWidth))));
+    sendOverlayCmd({ type: 'resize', petWidth: w });
+    return { ok: true, petWidth: w };
   }
   if (action === 'restart') {
     stopOverlay();
