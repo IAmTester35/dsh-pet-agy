@@ -31,6 +31,10 @@
   let lastTickTs = 0;
   let isOverlayVisible = true;
   let playToken = 0;
+  let currentClipName = '';
+  let currentClipLoop = false;
+  let pendingLoadVid = null;
+  let pendingLoadHandler = null;
   let clickAudio = null;
   let movePlan = null; // { vx, startAt, endAt }
   let squashUntil = 0;
@@ -154,7 +158,15 @@
 
   function playClip(name, { loop = false, noMirror = false, onEnded = null } = {}) {
     if (!name) return;
+    if (loop && currentClipLoop && currentClipName === name) return;
     const token = ++playToken;
+    if (pendingLoadVid && pendingLoadHandler) {
+      pendingLoadVid.removeEventListener('loadeddata', pendingLoadHandler);
+      pendingLoadVid = null;
+      pendingLoadHandler = null;
+    }
+    currentClipName = name;
+    currentClipLoop = Boolean(loop);
     if (noMirror) {
       facing = 1;
       renderVisualTransform();
@@ -167,10 +179,16 @@
     nextVid.onended = null;
     nextVid.onerror = null;
     nextVid.loop = loop;
+    nextVid.pause();
     nextVid.src = `/api/webm?name=${encodeURIComponent(name)}`;
 
     const swapIn = () => {
+      if (pendingLoadVid === nextVid) {
+        pendingLoadVid = null;
+        pendingLoadHandler = null;
+      }
       if (token !== playToken) return;
+      nextVid.currentTime = 0;
       if (isOverlayVisible) {
         nextVid.play().catch(() => {});
       }
@@ -182,19 +200,24 @@
       activeVidIdx = nextIdx;
       nextVid.onended = () => {
         if (token !== playToken || loop) return;
+        currentClipLoop = false;
         if (onEnded) onEnded();
       };
     };
 
-    if (nextVid.readyState >= 2) {
-      swapIn();
-    } else {
-      nextVid.addEventListener('loadeddata', swapIn, { once: true });
-      nextVid.load();
-    }
+    pendingLoadVid = nextVid;
+    pendingLoadHandler = swapIn;
+    nextVid.addEventListener('loadeddata', swapIn, { once: true });
+    nextVid.load();
 
     nextVid.onerror = () => {
+      if (pendingLoadVid === nextVid) {
+        pendingLoadVid = null;
+        pendingLoadHandler = null;
+      }
       if (token !== playToken) return;
+      currentClipLoop = false;
+      currentClipName = '';
       if (onEnded) setTimeout(onEnded, 600);
     };
   }
