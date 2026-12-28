@@ -8,11 +8,13 @@ Dự án này tích hợp bộ hoạt ảnh trong suốt VP9-alpha từ [PC2005-
 
 - **Nổi trong suốt bám chặt cửa sổ `Antigravity.exe`:** không chiếm diện tích khung chat như Side Pane, không cướp con trỏ gõ chữ (`showInactive`), click-through ở vùng rìa trong suốt.
 - **Chỉ hiện trên Antigravity:** chuyển sang Chrome / VS Code / Excel hoặc thu nhỏ Antigravity là bé tự ẩn ngay; đóng Antigravity là tắt sạch tiến trình.
-- **Tự phản ứng theo Agent real-time (`hooks.json`):**
+- **Tự phản ứng thông minh theo từng việc của Agent (`hooks.json`):**
   - `SessionStart`: vẫy tay chào tiếng Việt
   - `PreInvocation`: hoạt ảnh đang suy nghĩ (`Work - thinking`)
-  - `PreToolUse`: hoạt ảnh đang gõ/chạy tool (`Work - busy tapping`) kèm tên công cụ tiếng Việt (`đọc file`, `chỉnh sửa code`, `chạy lệnh terminal`, `tìm kiếm web`…)
-  - `PostToolUse` / `Stop`: hoàn thành ăn mừng (`Work - celebrating`) hoặc thở dài khi lỗi (`Work - sighing`)
+  - `PreToolUse`: tự chọn hoạt ảnh theo ngữ cảnh — sửa/viết file → **viết code** (`Writing code`), đọc file/tìm web → **ghi chép** (`Notes taking`), chạy test/build → hồi hộp theo dõi (`Work - busy tapping`), Git/GitHub → **sắp xếp** (`Work - filing`), hỏi xác nhận → **đi qua đi lại chờ** (`Work - pacing`)
+  - `PostToolUse`: test/build pass → **ăn mừng ngắn**; test/build gãy → **đập bàn** (`Rage at game`); tool khác lỗi → **thở dài** (`Work - sighing`)
+  - `Stop`: hoàn thành lượt dài (`≥ 20s`) tự phát **chime nhẹ** (tắt/bật được trong menu chuột phải) + ăn mừng
+  - **Tự ngủ khi rảnh (Auto-sleep):** không có hoạt động 10 phút bé tự ngáp rồi ngủ, tự tỉnh dậy ngay khi có lượt chat mới hoặc khi chạm vào bé
 - **Đã Việt hoá sạch sẽ:**
   - Sửa trực tiếp 2 clip có chữ Trung trong bong bóng thoại (`Yeah what to eat.webm`, `Deep-think whisper.webm`) sang tiếng Việt và bật `noMirror: true` để chữ không bị lật ngược.
   - Ẩn sẵn 15 clip lễ hội/chữ viết đặc thù Trung Quốc trong [config/pet-config.json](config/pet-config.json).
@@ -39,7 +41,7 @@ Mở **Terminal** và chạy đúng 1 dòng:
 curl -fsSL https://raw.githubusercontent.com/khoadz2609/dsh-pet-agy/main/install.sh | bash
 ```
 
-*(Trên macOS: lần đầu chạy, hệ thống có thể hỏi quyền **Accessibility** để bám chính xác khi bạn di chuyển/kéo nhỏ cửa sổ Antigravity; ngay cả khi chưa cấp quyền, bé vẫn tự hiện khi mở Antigravity và tự ẩn khi chuyển app khác ở góc màn hình. Electron dùng Chromium nên phát `.webm` trong suốt mượt 100%, không cần chuyển `.mov`.)*
+*(Trên macOS: `install.sh` tự biên dịch helper native Swift `mac-tracker-native` dùng `NSWorkspace` + `CGWindowListCopyWindowInfo` cho ~0% CPU và **không cần quyền Accessibility**; nếu máy không có `swiftc` sẽ tự fallback sang `osascript`. Electron dùng Chromium nên phát `.webm` trong suốt mượt 100%, không cần chuyển `.mov`.)*
 
 Script cài đặt tự động làm 3 việc:
 1. Tải plugin vào `~/.gemini/config/plugins/dsh-pet-agy`.
@@ -48,7 +50,7 @@ Script cài đặt tự động làm 3 việc:
 
 Sau khi cài xong:
 - **Mở (hoặc khởi động lại) Antigravity Desktop** — bé sẽ tự hiện trong suốt ở góc dưới-phải cửa sổ Antigravity.
-- **Chuột phải lên bé** để đổi hoạt ảnh, thử 6 trạng thái Agent, bật/tắt theo dõi Agent, chỉnh cỡ (`220px` / `280px` / `340px`), cho đi ngủ hoặc đưa về góc dưới-phải.
+- **Chuột phải lên bé** để đổi hoạt ảnh, thử các trạng thái Agent, bật/tắt theo dõi Agent, tự ngủ khi rảnh, báo âm xong task dài, chỉnh cỡ (`150px – 380px` hoặc giữ `Ctrl + cuộn chuột` trực tiếp trên bé, tự lưu vị trí & kích thước) hoặc đưa về góc dưới-phải.
 
 ### Gỡ cài đặt
 
@@ -90,7 +92,8 @@ dsh-pet-agy/
 │       ├── overlay.html / .css / .js  # Renderer trong suốt + click-through
 │       ├── win-tracker.py             # Theo dõi cửa sổ Antigravity.exe trên Windows (Win32 ctypes)
 │       ├── win-tracker.ps1            # Fallback PowerShell Win32 trên Windows (không cần Python)
-│       └── mac-tracker.mjs            # Theo dõi cửa sổ Antigravity trên macOS (osascript JXA)
+│       ├── mac-tracker.swift          # Native Swift tracker trên macOS (~0% CPU, không cần Accessibility)
+│       └── mac-tracker.mjs            # Launcher native Swift + fallback osascript JXA trên macOS
 ├── install.ps1                        # Bộ cài 1 lệnh cho Windows
 ├── install.sh                         # Bộ cài 1 lệnh cho macOS (arm64 / x64)
 └── LICENSE

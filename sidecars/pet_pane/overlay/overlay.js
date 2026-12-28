@@ -6,6 +6,7 @@
 (() => {
   const ASPECT = 9 / 16;
   const POLL_MS = 500;
+  const AUTO_SLEEP_IDLE_MS = 10 * 60 * 1000;
   const api = window.agyOverlay;
 
   const $ = (id) => document.getElementById(id);
@@ -20,6 +21,11 @@
   let petWidth = 240;
   let followAgent = true;
   let soundEnabled = false;
+  let autoSleepEnabled = true;
+  let longTaskChimeEnabled = true;
+  let lastActivityAt = Date.now();
+  let autoSleepTimer = null;
+  let audioCtx = null;
   let facing = 1;
   let currentMode = 'auto';
   let activeSleepSet = null;
@@ -77,6 +83,66 @@
       clickAudio.currentTime = 0;
       clickAudio.play().catch(() => {});
     } catch {}
+  }
+
+  function playCompletionChime(isError = false) {
+    if (!longTaskChimeEnabled) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!audioCtx) audioCtx = new AudioCtx();
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      const now = audioCtx.currentTime;
+      const notes = isError ? [440, 330] : [587.33, 880];
+      notes.forEach((freq, idx) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+        gain.gain.setValueAtTime(0.0001, now + idx * 0.11);
+        gain.gain.exponentialRampToValueAtTime(0.065, now + idx * 0.11 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.11 + 0.22);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + idx * 0.11);
+        osc.stop(now + idx * 0.11 + 0.24);
+      });
+    } catch {}
+  }
+
+  function touchActivity() {
+    lastActivityAt = Date.now();
+  }
+
+  function resolveActionClip(actionKey, tier) {
+    if (!cfg) return null;
+    const map = cfg.animations.actionClips || {};
+    if (actionKey && map[actionKey]) return map[actionKey];
+    if (Number.isFinite(tier) && tier >= 0) return pick(cfg.animations.workStatus[tier]);
+    return null;
+  }
+
+  function checkAutoSleep() {
+    if (!cfg || !autoSleepEnabled || !isOverlayVisible || dragging) return;
+    if (currentMode !== 'auto') return;
+    if (!cfg.animations.sleep.length) return;
+    if (Date.now() - lastActivityAt < AUTO_SLEEP_IDLE_MS) return;
+
+    const yawnClip = cfg.animations.actionClips?.yawn;
+    if (yawnClip) {
+      currentMode = 'yawn-sleep';
+      movePlan = null;
+      showBubble('Ngáp… rảnh quá, bé đi chợp mắt xíu nha~', 4200);
+      playClip(yawnClip, {
+        onEnded: () => {
+          if (currentMode === 'yawn-sleep') {
+            enterSleep();
+          }
+        },
+      });
+    } else {
+      enterSleep();
+    }
   }
 
   function renderVisualTransform(now = performance.now()) {
@@ -337,8 +403,9 @@
 
   function onClickPet() {
     if (!cfg) return;
+    touchActivity();
     playClickSound();
-    if (currentMode === 'sleep-start' || currentMode === 'sleep-loop') {
+    if (currentMode === 'sleep-start' || currentMode === 'sleep-loop' || currentMode === 'yawn-sleep') {
       wakeUp();
       return;
     }
@@ -364,14 +431,16 @@
     const status = st.status || 'idle';
     if (st.seq === 0 || ageMs > 120000) return;
 
+    touchActivity();
+
     if (status === 'greeting') {
       if (ageMs > 12000) return;
-      if (currentMode === 'sleep-start' || currentMode === 'sleep-loop') {
+      if (currentMode === 'sleep-start' || currentMode === 'sleep-loop' || currentMode === 'yawn-sleep') {
         wakeUp(st.message);
         return;
       }
       showBubble(st.message || 'Chào chủ nhân! Bé sẵn sàng rồi nè~', 4500);
-      const wave = cfg.animations.clicks.find((c) => c.toLowerCase().includes('wave')) || pick(cfg.animations.clicks);
+      const wave = resolveActionClip('wave', -1) || pick(cfg.animations.clicks);
       if (wave) {
         currentMode = 'click';
         playClip(wave, {
@@ -386,14 +455,20 @@
 
     clearTimeout(workDecayTimer);
     const tier = Number(st.tier);
-    const clip = pick(tier >= 0 ? cfg.animations.workStatus[tier] : null);
+    const actionKey = String(st.action || '');
+    const clip = resolveActionClip(actionKey, tier);
     const msg = st.message || pick(tier >= 0 ? cfg.texts.workStatus[tier] : null) || '';
     const isOngoing = status === 'thinking' || status === 'working' || status === 'result' || status === 'waiting';
+    const isBriefCelebrate = actionKey === 'celebrate_brief';
     if (!isOngoing && ageMs > 12000) return;
 
-    if (isOngoing) {
+    if (st.notifySound && ageMs < 10000) {
+      playCompletionChime(status === 'error');
+    }
+
+    if (isOngoing && !isBriefCelebrate) {
       showBubble(msg, 0);
-    } else if (status === 'success' || status === 'error') {
+    } else if (status === 'success' || status === 'error' || isBriefCelebrate) {
       showBubble(msg, 6000);
     } else if (msg) {
       showBubble(msg, 3500);
@@ -402,10 +477,11 @@
     if (clip) {
       currentMode = 'work';
       movePlan = null;
+      const shouldLoop = isOngoing && !isBriefCelebrate;
       playClip(clip, {
-        loop: isOngoing,
+        loop: shouldLoop,
         onEnded: () => {
-          if (!isOngoing) {
+          if (!shouldLoop) {
             currentMode = 'auto';
             scheduleNextAuto();
           }
@@ -419,7 +495,7 @@
         showBubble('');
         scheduleNextAuto();
       }
-    }, isOngoing ? 90000 : 8000);
+    }, isOngoing && !isBriefCelebrate ? 90000 : 8000);
   }
 
   async function pollAgentState() {
@@ -510,10 +586,13 @@
 
   elHit.addEventListener('contextmenu', (e) => {
     e.preventDefault();
+    touchActivity();
     api?.openMenu({
-      sleeping: currentMode === 'sleep-start' || currentMode === 'sleep-loop',
+      sleeping: currentMode === 'sleep-start' || currentMode === 'sleep-loop' || currentMode === 'yawn-sleep',
       followAgent,
       soundEnabled,
+      autoSleepEnabled,
+      longTaskChimeEnabled,
     });
   });
 
@@ -536,7 +615,16 @@
       setOverlayVisibility(cmd.visible);
       return;
     }
+    if (cmd.type === 'init-prefs' && cmd.prefs) {
+      if (Number.isFinite(Number(cmd.prefs.petWidth))) setPetSize(Number(cmd.prefs.petWidth));
+      if (typeof cmd.prefs.followAgent === 'boolean') followAgent = cmd.prefs.followAgent;
+      if (typeof cmd.prefs.soundEnabled === 'boolean') soundEnabled = cmd.prefs.soundEnabled;
+      if (typeof cmd.prefs.autoSleepEnabled === 'boolean') autoSleepEnabled = cmd.prefs.autoSleepEnabled;
+      if (typeof cmd.prefs.longTaskChimeEnabled === 'boolean') longTaskChimeEnabled = cmd.prefs.longTaskChimeEnabled;
+      return;
+    }
     if (!cfg) return;
+    touchActivity();
     if (cmd.type === 'resize' && cmd.petWidth) {
       setPetSize(cmd.petWidth);
     } else if (cmd.type === 'random') {
@@ -561,13 +649,16 @@
         serverNow: Date.now(),
         status: cmd.status,
         tier: cmd.tier,
+        action: cmd.action || '',
+        notifySound: Boolean(cmd.notifySound),
         message: cmd.message,
       });
     } else if (cmd.type === 'toggle-sleep') {
-      if (currentMode === 'sleep-start' || currentMode === 'sleep-loop') wakeUp();
+      if (currentMode === 'sleep-start' || currentMode === 'sleep-loop' || currentMode === 'yawn-sleep') wakeUp();
       else enterSleep();
     } else if (cmd.type === 'toggle-follow') {
       followAgent = !followAgent;
+      api?.savePrefs({ followAgent });
       if (!followAgent && currentMode === 'work') {
         clearTimeout(workDecayTimer);
         currentMode = 'auto';
@@ -576,8 +667,18 @@
       } else if (followAgent) {
         showBubble('Đã bật theo dõi Agent nè!', 2500);
       }
+    } else if (cmd.type === 'toggle-autosleep') {
+      autoSleepEnabled = !autoSleepEnabled;
+      api?.savePrefs({ autoSleepEnabled });
+      showBubble(autoSleepEnabled ? 'Đã bật tự ngủ sau 10 phút rảnh~' : 'Đã tắt tự ngủ khi rảnh~', 2600);
+    } else if (cmd.type === 'toggle-chime') {
+      longTaskChimeEnabled = !longTaskChimeEnabled;
+      api?.savePrefs({ longTaskChimeEnabled });
+      if (longTaskChimeEnabled) playCompletionChime(false);
+      showBubble(longTaskChimeEnabled ? 'Đã bật báo âm khi xong task dài!' : 'Đã tắt báo âm xong task dài~', 2600);
     } else if (cmd.type === 'toggle-sound') {
       soundEnabled = !soundEnabled;
+      api?.savePrefs({ soundEnabled });
       if (soundEnabled) playClickSound();
     }
   });
@@ -613,6 +714,7 @@
     if (!cfg || cfg.clipCount === 0) return;
     scheduleNextAuto();
     setPolling(true);
+    autoSleepTimer = setInterval(checkAutoSleep, 15_000);
   }
 
   boot();

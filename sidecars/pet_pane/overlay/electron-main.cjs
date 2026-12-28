@@ -411,12 +411,14 @@ function buildContextMenu(st) {
     {
       label: 'Thử trạng thái Agent',
       submenu: [
-        { label: 'Đang nghĩ', click: () => send({ type: 'test-status', status: 'thinking', tier: 0, message: 'Đang nghĩ chút nha…' }) },
-        { label: 'Đang chạy tool', click: () => send({ type: 'test-status', status: 'working', tier: 1, message: 'Đang chỉnh sửa code nè~' }) },
-        { label: 'Xong bước', click: () => send({ type: 'test-status', status: 'result', tier: 2, message: 'Xong bước này rồi, đi tiếp nhé!' }) },
-        { label: 'Chờ xác nhận', click: () => send({ type: 'test-status', status: 'waiting', tier: 3, message: 'Chỗ này chờ chủ nhân chọn nè~' }) },
-        { label: 'Hoàn thành', click: () => send({ type: 'test-status', status: 'success', tier: 4, message: 'Xong hết rồi, giỏi quá!' }) },
-        { label: 'Gặp lỗi', click: () => send({ type: 'test-status', status: 'error', tier: 5, message: 'Úi, bước này lỗi rồi…' }) },
+        { label: 'Đang nghĩ', click: () => send({ type: 'test-status', status: 'thinking', tier: 0, action: 'thinking', message: 'Đang nghĩ chút nha…' }) },
+        { label: 'Viết / sửa code', click: () => send({ type: 'test-status', status: 'working', tier: 1, action: 'coding', message: 'Đang chỉnh sửa code nè~' }) },
+        { label: 'Đọc tài liệu & ghi chép', click: () => send({ type: 'test-status', status: 'working', tier: 1, action: 'research', message: 'Đang đọc tài liệu & ghi chép…' }) },
+        { label: 'Chạy test / build', click: () => send({ type: 'test-status', status: 'working', tier: 1, action: 'testing', message: 'Đang chạy test / build, hồi hộp quá…' }) },
+        { label: 'Test gãy (đập bàn)', click: () => send({ type: 'test-status', status: 'error', tier: 5, action: 'rage', message: 'Úi, test / build gãy rồi! Xem ngay nha chủ nhân…' }) },
+        { label: 'Chờ xác nhận', click: () => send({ type: 'test-status', status: 'waiting', tier: 3, action: 'waiting', message: 'Chỗ này chờ chủ nhân chọn nè~' }) },
+        { label: 'Hoàn thành (kèm chime)', click: () => send({ type: 'test-status', status: 'success', tier: 4, action: 'celebrate', notifySound: true, message: 'Xong hết rồi chủ nhân ơi! (25s)' }) },
+        { label: 'Gặp lỗi', click: () => send({ type: 'test-status', status: 'error', tier: 5, action: 'error', message: 'Úi, bước này lỗi rồi…' }) },
       ],
     },
     {
@@ -429,6 +431,18 @@ function buildContextMenu(st) {
       type: 'checkbox',
       checked: st.followAgent !== false,
       click: () => send({ type: 'toggle-follow' }),
+    },
+    {
+      label: 'Tự ngủ khi rảnh (10 phút)',
+      type: 'checkbox',
+      checked: st.autoSleepEnabled !== false,
+      click: () => send({ type: 'toggle-autosleep' }),
+    },
+    {
+      label: 'Báo âm khi xong task dài',
+      type: 'checkbox',
+      checked: st.longTaskChimeEnabled !== false,
+      click: () => send({ type: 'toggle-chime' }),
     },
     {
       label: 'Âm thanh khi chạm',
@@ -503,7 +517,8 @@ function createWindow() {
   win.loadURL(url);
   win.webContents.on('did-finish-load', () => {
     if (win && !win.isDestroyed()) {
-      win.webContents.send('pet:cmd', { type: 'resize', petWidth });
+      const prefs = loadPrefs();
+      win.webContents.send('pet:cmd', { type: 'init-prefs', prefs: { ...prefs, petWidth } });
     }
   });
 
@@ -579,6 +594,12 @@ ipcMain.on('pet:context-menu', (_ev, state) => {
 });
 
 ipcMain.on('pet:set-size', (_ev, w) => resizeOverlay(w));
+
+ipcMain.on('pet:save-prefs', (_ev, patch) => {
+  if (patch && typeof patch === 'object') {
+    scheduleSavePrefs(patch);
+  }
+});
 
 ipcMain.on('pet:reset-corner', () => {
   stopPhysics();

@@ -53,6 +53,33 @@ const CLICK_SOUND_CANDIDATES = [
   join(DSH_ROOT, 'profiles', 'web', 'node_modules', 'dsh-pet', 'assets', 'sound', 'click-duck.wav'),
 ];
 
+const SEMANTIC_CLIP_CANDIDATES = {
+  thinking: ['Work - thinking', '工作状态-思考冒泡'],
+  coding: ['Writing code', '写代码', 'Work - busy tapping', '工作状态-忙碌点按'],
+  research: ['Notes taking', '轻快记录', 'Work - filing', '工作状态-清点归档'],
+  testing: ['Work - busy tapping', '工作状态-忙碌点按'],
+  terminal: ['Work - busy tapping', '工作状态-忙碌点按'],
+  working: ['Work - busy tapping', '工作状态-忙碌点按'],
+  git: ['Work - filing', '工作状态-清点归档'],
+  result: ['Work - filing', '工作状态-清点归档'],
+  waiting: ['Work - pacing', '工作状态-原地踱步张望'],
+  celebrate: ['Work - celebrating', '工作状态-雀跃庆祝'],
+  celebrate_brief: ['Work - celebrating', '工作状态-雀跃庆祝'],
+  rage: ['Rage at game', '玩游戏气急败坏', 'Work - sighing', '工作状态-垂头叹气冒汗'],
+  error: ['Work - sighing', '工作状态-垂头叹气冒汗'],
+  yawn: ['Yawning', '哈欠连天'],
+  wave: ['Click - wave', '点击回应-元气挥手'],
+};
+
+function resolveSemanticClips(index) {
+  const out = {};
+  for (const [key, candidates] of Object.entries(SEMANTIC_CLIP_CANDIDATES)) {
+    const found = candidates.find((name) => index.has(name));
+    if (found) out[key] = found;
+  }
+  return out;
+}
+
 const FALLBACK_WORK_STATUS_TEXTS = [
   ['Đang nghĩ chút nha…', 'Để bé xem tiếp đã~', 'Đang gỡ rối cái này…'],
   ['Đang làm rồi nè', 'Đang chạy việc đó nha', 'Đợi bé một xíu~'],
@@ -221,6 +248,7 @@ function loadPetConfig() {
       },
       categories,
       workStatus,
+      actionClips: resolveSemanticClips(clipIndex),
       whisper: filterClips(anim.events?.whisper),
       sleep: sleepSets,
     },
@@ -245,7 +273,7 @@ function loadPetConfig() {
 function readAgentState() {
   try {
     if (!existsSync(STATE_PATH)) {
-      return { seq: 0, ts: 0, status: 'idle', tier: -1, tool: '', message: '', hookEvent: '' };
+      return { seq: 0, ts: 0, status: 'idle', tier: -1, action: '', tool: '', message: '', hookEvent: '', notifySound: false, turnDurationSec: 0 };
     }
     const parsed = JSON.parse(readFileSync(STATE_PATH, 'utf-8'));
     return {
@@ -254,12 +282,15 @@ function readAgentState() {
       conversationId: String(parsed?.conversationId || ''),
       status: String(parsed?.status || 'idle'),
       tier: Number.isFinite(parsed?.tier) ? parsed.tier : -1,
+      action: String(parsed?.action || ''),
       tool: String(parsed?.tool || ''),
       message: String(parsed?.message || ''),
       hookEvent: String(parsed?.hookEvent || ''),
+      notifySound: Boolean(parsed?.notifySound),
+      turnDurationSec: Number(parsed?.turnDurationSec) || 0,
     };
   } catch {
-    return { seq: 0, ts: 0, status: 'idle', tier: -1, tool: '', message: '', hookEvent: '' };
+    return { seq: 0, ts: 0, status: 'idle', tier: -1, action: '', tool: '', message: '', hookEvent: '', notifySound: false, turnDurationSec: 0 };
   }
 }
 
@@ -272,8 +303,11 @@ function writeManualState(patch) {
     hookEvent: 'ManualTest',
     status: String(patch?.status || 'idle'),
     tier: Number.isFinite(patch?.tier) ? patch.tier : -1,
+    action: String(patch?.action || ''),
     tool: String(patch?.tool || ''),
     message: String(patch?.message || ''),
+    notifySound: Boolean(patch?.notifySound),
+    turnDurationSec: Number(patch?.turnDurationSec) || 0,
   };
   mkdirSync(STATE_DIR, { recursive: true });
   const tmp = `${STATE_PATH}.${process.pid}.${Date.now()}.tmp`;

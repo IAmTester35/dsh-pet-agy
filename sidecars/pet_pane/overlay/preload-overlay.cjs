@@ -7,7 +7,8 @@ contextBridge.exposeInMainWorld('agyOverlay', {
   endDrag: (vx, vy) => ipcRenderer.send('pet:drag-end', { vx, vy }),
   nudgeX: (dx) => ipcRenderer.send('pet:nudge-x', Number(dx) || 0),
   openMenu: (state) => ipcRenderer.send('pet:context-menu', state || {}),
-  setSize: (petWidth) => ipcRenderer.send('pet:set-size', Number(petWidth) || 280),
+  setSize: (petWidth) => ipcRenderer.send('pet:set-size', Number(petWidth) || 240),
+  savePrefs: (patch) => ipcRenderer.send('pet:save-prefs', patch || {}),
   resetCorner: () => ipcRenderer.send('pet:reset-corner'),
   onCommand: (fn) => {
     ipcRenderer.on('pet:cmd', (_ev, payload) => fn(payload));

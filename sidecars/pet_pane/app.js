@@ -443,28 +443,32 @@
 
     clearTimeout(workDecayTimer);
     const tier = Number(st.tier);
+    const actionKey = String(st.action || '');
+    const actionMap = cfg.animations.actionClips || {};
     const tierClips = tier >= 0 ? cfg.animations.workStatus[tier] : null;
-    const clip = pick(tierClips);
+    const clip = (actionKey && actionMap[actionKey]) || pick(tierClips);
     const tierTexts = tier >= 0 ? cfg.texts.workStatus[tier] : null;
     const msg = st.message || pick(tierTexts) || '';
 
     const isOngoing = status === 'thinking' || status === 'working' || status === 'result' || status === 'waiting';
+    const isBriefCelebrate = actionKey === 'celebrate_brief';
     if (!isOngoing && ageMs > 12000) {
       setStatusPill('idle');
       return;
     }
 
-    const pillText = status === 'working' && st.message ? st.message : undefined;
+    const pillText = (status === 'working' || isBriefCelebrate) && st.message ? st.message : undefined;
     setStatusPill(status, pillText);
-    if (msg) showBubble(msg, isOngoing ? 0 : 6500);
+    if (msg) showBubble(msg, isOngoing && !isBriefCelebrate ? 0 : 6500);
 
     if (clip) {
       currentMode = 'work';
       movePlan = null;
+      const shouldLoop = isOngoing && !isBriefCelebrate;
       playClip(clip, {
-        loop: isOngoing,
+        loop: shouldLoop,
         onEnded: () => {
-          if (!isOngoing) {
+          if (!shouldLoop) {
             currentMode = 'auto';
             setStatusPill('idle');
             scheduleNextAuto();
@@ -473,7 +477,7 @@
       });
     }
 
-    if (isOngoing) {
+    if (isOngoing && !isBriefCelebrate) {
       workDecayTimer = setTimeout(() => {
         if (currentMode === 'work') {
           currentMode = 'auto';
@@ -691,12 +695,14 @@
 
   // Drawer UI
   const AGENT_TEST_STATES = [
-    { label: 'Đang nghĩ', status: 'thinking', tier: 0, message: 'Đang nghĩ chút nha…' },
-    { label: 'Đang chạy tool', status: 'working', tier: 1, message: 'Đang chỉnh sửa code nè~' },
-    { label: 'Xong bước', status: 'result', tier: 2, message: 'Xong bước này rồi, đi tiếp nhé!' },
-    { label: 'Chờ xác nhận', status: 'waiting', tier: 3, message: 'Chỗ này chờ chủ nhân chọn nè~' },
-    { label: 'Hoàn thành', status: 'success', tier: 4, message: 'Xong hết rồi, giỏi quá!' },
-    { label: 'Gặp lỗi', status: 'error', tier: 5, message: 'Úi, bước này lỗi rồi…' },
+    { label: 'Đang nghĩ', status: 'thinking', tier: 0, action: 'thinking', message: 'Đang nghĩ chút nha…' },
+    { label: 'Viết / sửa code', status: 'working', tier: 1, action: 'coding', message: 'Đang chỉnh sửa code nè~' },
+    { label: 'Đọc tài liệu', status: 'working', tier: 1, action: 'research', message: 'Đang đọc tài liệu & ghi chép…' },
+    { label: 'Chạy test / build', status: 'working', tier: 1, action: 'testing', message: 'Đang chạy test / build, hồi hộp quá…' },
+    { label: 'Test gãy (đập bàn)', status: 'error', tier: 5, action: 'rage', message: 'Úi, test / build gãy rồi! Xem ngay nha chủ nhân…' },
+    { label: 'Chờ xác nhận', status: 'waiting', tier: 3, action: 'waiting', message: 'Chỗ này chờ chủ nhân chọn nè~' },
+    { label: 'Hoàn thành', status: 'success', tier: 4, action: 'celebrate', notifySound: true, message: 'Xong hết rồi chủ nhân ơi!' },
+    { label: 'Gặp lỗi', status: 'error', tier: 5, action: 'error', message: 'Úi, bước này lỗi rồi…' },
   ];
 
   function renderDrawer() {
