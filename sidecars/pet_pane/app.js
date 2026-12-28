@@ -403,15 +403,38 @@
   }
 
   function applyAgentState(st) {
-    if (!cfg || !followAgent) return;
+    if (!cfg) return;
     const ageMs = (st.serverNow || Date.now()) - (st.ts || 0);
-    const status = st.status || 'idle';
-
-    // Ignore stale events on initial boot
     if (st.seq === 0 || ageMs > 120000) {
       setStatusPill('idle');
       return;
     }
+
+    if (st.source === 'mcp') {
+      if (ageMs > 15000) return;
+      const act = st.mcpAction || '';
+      if (act === 'sleep') { enterSleep(); return; }
+      if (act === 'wake') { wakeUp(st.message || undefined); return; }
+      if (act === 'random') { currentMode = 'auto'; scheduleNextAuto(); return; }
+      if (st.message) showBubble(st.message, st.durationMs || 6500);
+      const clipName = st.clip || (st.action && cfg.animations.actionClips?.[st.action]) || null;
+      if (clipName) {
+        currentMode = 'manual';
+        movePlan = null;
+        playClip(clipName, {
+          noMirror: Boolean(st.noMirror) || isNoMirrorClip(clipName),
+          onEnded: () => {
+            currentMode = 'auto';
+            setStatusPill('idle');
+            scheduleNextAuto();
+          },
+        });
+      }
+      return;
+    }
+
+    if (!followAgent) return;
+    const status = st.status || 'idle';
 
     if (status === 'greeting') {
       if (ageMs > 12000) return;

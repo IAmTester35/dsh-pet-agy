@@ -19,6 +19,11 @@ Dự án này tích hợp bộ hoạt ảnh trong suốt VP9-alpha từ [PC2005-
   - Sửa trực tiếp 2 clip có chữ Trung trong bong bóng thoại (`Yeah what to eat.webm`, `Deep-think whisper.webm`) sang tiếng Việt và bật `noMirror: true` để chữ không bị lật ngược.
   - Ẩn sẵn 15 clip lễ hội/chữ viết đặc thù Trung Quốc trong [config/pet-config.json](config/pet-config.json).
 - **Tương tác đầy đủ:** chạm để chọc, kéo & ném va chạm trong phạm vi cửa sổ Antigravity, chuột phải mở menu tiếng Việt gốc (không cần Python — tự dùng fallback PowerShell Win32 nếu máy không cài Python).
+- **MCP Tools tích hợp sẵn (`mcp_config.json` — không cần `npm install`):** Agent có thể chủ động gọi trực tiếp 4 tool để điều khiển bé:
+  - `pet_say`: hiển thị câu thoại tuỳ chỉnh + hoạt ảnh cảm xúc + chime nhẹ
+  - `pet_anim`: chạy bất kỳ clip hoạt ảnh nào theo khoá ngữ nghĩa hoặc tên file
+  - `pet_mood`: cho bé ngủ / đánh thức / đổi hoạt ảnh ngẫu nhiên / đổi tính cách (`cute` / `roast` / `silent`)
+  - `pet_status`: đọc trạng thái hiện tại, cài đặt đã lưu và danh sách clip sẵn có
 - **Kèm bảng điều khiển Side Pane:** vẫn mở được trong Side Pane của Antigravity khi muốn thử toàn bộ 100 clip hoạt ảnh hoặc bật/tắt overlay.
 
 ---
@@ -76,6 +81,8 @@ Chỉ cần thả file `.webm` trùng tên hoạt ảnh vào `assets/webm/` đ�
 ```text
 dsh-pet-agy/
 ├── plugin.json                        # Manifest plugin Antigravity
+├── mcp_config.json                    # Khai báo MCP server stdio (không cần cài dependency)
+├── mcp/server.mjs                     # 4 MCP tools: pet_say, pet_anim, pet_mood, pet_status
 ├── hooks.json                         # Đăng ký lifecycle hooks của Antigravity
 ├── hooks/notify.mjs                   # Ghi trạng thái agent atomic (<15ms, fail-open)
 ├── config/pet-config.json             # Cấu hình 100 clip + hội thoại tiếng Việt mặc định

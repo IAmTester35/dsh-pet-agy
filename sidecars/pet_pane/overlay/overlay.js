@@ -159,9 +159,9 @@
     elStage.style.height = `${Math.round(petWidth * ASPECT)}px`;
   }
 
-  function showBubble(text, ms = 4500) {
+  function showBubble(text, ms = 4500, force = false) {
     clearTimeout(bubbleTimer);
-    if (!text || personality === 'silent') {
+    if (!text || (personality === 'silent' && !force)) {
       elBubble.classList.add('hidden');
       return;
     }
@@ -524,11 +524,71 @@
     }
   }
 
+  function applyMcpCommand(st, ageMs) {
+    if (ageMs > 15000) return;
+    touchActivity();
+
+    if (st.personality === 'cute' || st.personality === 'roast' || st.personality === 'silent') {
+      personality = st.personality;
+      api?.savePrefs({ personality });
+      if (personality === 'silent') showBubble('');
+    }
+
+    const act = st.mcpAction || '';
+    if (act === 'sleep') {
+      enterSleep();
+      return;
+    }
+    if (act === 'wake') {
+      wakeUp(st.message || undefined);
+      return;
+    }
+    if (act === 'random') {
+      clearTimeout(workDecayTimer);
+      currentMode = 'auto';
+      scheduleNextAuto();
+      return;
+    }
+    if (act === 'personality') {
+      if (personality === 'roast') showBubble('Bật chế độ cà khịa rồi đó~', 3000);
+      else if (personality === 'cute') showBubble('Bé quay lại chế độ dễ thương rồi nè~', 3000);
+      return;
+    }
+
+    if (act === 'say' || act === 'anim') {
+      clearTimeout(workDecayTimer);
+      if (st.notifySound) playCompletionChime(st.action === 'error' || st.action === 'rage');
+      if (st.message) {
+        showBubble(st.message, st.durationMs || 6500, Boolean(st.forceBubble));
+      }
+      const clipName = st.clip || resolveActionClip(st.action, -1);
+      if (clipName) {
+        currentMode = 'manual';
+        movePlan = null;
+        playClip(clipName, {
+          noMirror: Boolean(st.noMirror),
+          onEnded: () => {
+            currentMode = 'auto';
+            scheduleNextAuto();
+          },
+        });
+      }
+    }
+  }
+
   function applyAgentState(st) {
-    if (!cfg || !followAgent) return;
+    if (!cfg) return;
     const ageMs = (st.serverNow || Date.now()) - (st.ts || 0);
-    const status = st.status || 'idle';
     if (st.seq === 0 || ageMs > 120000) return;
+
+    // Explicit MCP tool commands run even if passive hook following is paused
+    if (st.source === 'mcp') {
+      applyMcpCommand(st, ageMs);
+      return;
+    }
+
+    if (!followAgent) return;
+    const status = st.status || 'idle';
 
     touchActivity();
 

@@ -273,7 +273,7 @@ function loadPetConfig() {
 function readAgentState() {
   try {
     if (!existsSync(STATE_PATH)) {
-      return { seq: 0, ts: 0, status: 'idle', tier: -1, action: '', tool: '', message: '', hookEvent: '', notifySound: false, turnDurationSec: 0 };
+      return { seq: 0, ts: 0, status: 'idle', tier: -1, action: '', tool: '', message: '', hookEvent: '', source: '', mcpAction: '', clip: '', durationMs: 6500, forceBubble: false, noMirror: false, personality: '', notifySound: false, turnDurationSec: 0 };
     }
     const parsed = JSON.parse(readFileSync(STATE_PATH, 'utf-8'));
     return {
@@ -286,11 +286,18 @@ function readAgentState() {
       tool: String(parsed?.tool || ''),
       message: String(parsed?.message || ''),
       hookEvent: String(parsed?.hookEvent || ''),
+      source: String(parsed?.source || ''),
+      mcpAction: String(parsed?.mcpAction || ''),
+      clip: String(parsed?.clip || ''),
+      durationMs: Number(parsed?.durationMs) || 6500,
+      forceBubble: Boolean(parsed?.forceBubble),
+      noMirror: Boolean(parsed?.noMirror),
+      personality: String(parsed?.personality || ''),
       notifySound: Boolean(parsed?.notifySound),
       turnDurationSec: Number(parsed?.turnDurationSec) || 0,
     };
   } catch {
-    return { seq: 0, ts: 0, status: 'idle', tier: -1, action: '', tool: '', message: '', hookEvent: '', notifySound: false, turnDurationSec: 0 };
+    return { seq: 0, ts: 0, status: 'idle', tier: -1, action: '', tool: '', message: '', hookEvent: '', source: '', mcpAction: '', clip: '', durationMs: 6500, forceBubble: false, noMirror: false, personality: '', notifySound: false, turnDurationSec: 0 };
   }
 }
 

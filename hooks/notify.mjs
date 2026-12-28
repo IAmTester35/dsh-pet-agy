@@ -75,6 +75,16 @@ function classifyCommand(args) {
   return 'terminal';
 }
 
+function isOwnPetMcpTool(toolName, args) {
+  if (/^pet_(say|anim|mood|status)$/i.test(toolName)) return true;
+  if (toolName === 'call_mcp_tool') {
+    const srv = String(args?.ServerName || args?.serverName || '');
+    const tn = String(args?.ToolName || args?.toolName || '');
+    if (/dsh-pet/i.test(srv) || /^pet_(say|anim|mood|status)$/i.test(tn)) return true;
+  }
+  return false;
+}
+
 function mapHookToPetState(input, prev) {
   const ev = input?.hookEventName || '';
   const convId = input?.conversationId || '';
@@ -122,6 +132,7 @@ function mapHookToPetState(input, prev) {
   if (ev === 'PreToolUse') {
     const toolName = String(input?.toolCall?.name || '');
     const args = input?.toolCall?.args || {};
+    if (isOwnPetMcpTool(toolName, args)) return null;
     const turnStartedAt = prevTurnStart || now;
 
     if (toolName === 'ask_question') {
@@ -216,6 +227,7 @@ function mapHookToPetState(input, prev) {
   if (ev === 'PostToolUse') {
     const toolName = String(input?.toolCall?.name || '');
     const args = input?.toolCall?.args || {};
+    if (isOwnPetMcpTool(toolName, args)) return null;
     const hasError = Boolean(input?.error);
     const cmdKind = toolName === 'run_command' ? classifyCommand(args) : String(prev?.lastToolKind || '');
 
