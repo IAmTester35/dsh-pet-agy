@@ -115,8 +115,15 @@ function mapHookToPetState(input, prev) {
     };
   }
 
+  const prevIsFreshMcp =
+    prev?.source === 'mcp' &&
+    Number.isFinite(prev?.ts) &&
+    now - prev.ts < Math.max(6000, Number(prev?.durationMs) || 8000);
+
   if (ev === 'PreInvocation') {
     const invNum = Number(input?.invocationNum ?? 0);
+    // Do not clobber an explicit MCP pet_say/pet_anim/pet_mood command on follow-up invocations
+    if (invNum > 0 && prevIsFreshMcp) return null;
     const turnStartedAt = invNum === 0 || !prevTurnStart ? now : prevTurnStart;
     return {
       ...base,
@@ -308,6 +315,8 @@ function mapHookToPetState(input, prev) {
         message: 'Đã dừng theo lệnh chủ nhân rồi nha~',
       };
     }
+    // Preserve explicit MCP pet command (e.g. pet_say / pet_mood sleep) called at the end of a turn
+    if (prevIsFreshMcp) return null;
     return {
       ...base,
       turnStartedAt: 0,
