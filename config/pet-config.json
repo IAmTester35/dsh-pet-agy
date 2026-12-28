@@ -1,0 +1,157 @@
+{
+  "pets": [
+    {
+      "id": "main",
+      "name": "Bé hầu cá voi",
+      "size": 280
+    }
+  ],
+  "physics": {
+    "gravity": 1400,
+    "restitution": 0.72,
+    "groundFriction": 2.8,
+    "ceilingBounce": true,
+    "throwPower": 0.9,
+    "flightTilt": true,
+    "impactAnimEnabled": true
+  },
+  "sleepRefuseTexts": [
+    "Bé đang ngủ mà, đừng chọc nữa…",
+    "Ưm… cho bé ngủ thêm chút xíu đi.",
+    "Khò khò… (giả vờ không nghe thấy~)"
+  ],
+  "sleepStartTexts": [
+    "Buồn ngủ quá… bé đi chợp mắt xíu nha.",
+    "Bé đi ngủ đây, chúc bạn ngủ ngon!"
+  ],
+  "sleepEndTexts": [
+    "Ưm… bé dậy rồi nè.",
+    "Ngủ đã ghê, chiến tiếp thôi chủ nhân!"
+  ],
+  "animations": {
+    "idle": ["Idle breathing"],
+    "turn": ["Look around"],
+    "drag": ["Dragged in air"],
+    "clicks": [
+      "Click - happy hop",
+      "Click - shy surprise",
+      "Click - pouty",
+      "Click - tickled giggle",
+      "Click - wave"
+    ],
+    "impacts": ["Bump - dizzy"],
+    "moves": {
+      "default": { "minDist": 60, "maxDist": 240, "margin": 20, "leadSec": 2, "tailSec": 2 },
+      "actions": [
+        { "name": "Crab walk" },
+        { "name": "Float and step", "params": { "minDist": 40, "maxDist": 120 } },
+        { "name": "Run in place left", "params": { "minDist": 120, "maxDist": 320, "leadSec": 1.75, "tailSec": 4.8 } }
+      ]
+    },
+    "categories": [
+      {
+        "id": "Hành động nhỏ",
+        "weight": 28,
+        "actions": [
+          "Humming", "Big stretch", "Tap the desk", "Squat and compress", "Yawning",
+          "Nap in place", "Maid curtsy", "Startled", "Spin 360 show",
+          "Caught snacking", "Tail slap", "Dozing off", "Look in mirror", "Outfit color test",
+          "Notes taking", "Writing code", "Fan yourself", "Morning brushing"
+        ]
+      },
+      {
+        "id": "Vui chơi",
+        "weight": 22,
+        "actions": [
+          "Rubiks cube", "Play with toy car", "Whale bubbles", "Jump and smash",
+          "Rage at game", "Water gun", "Play violin", "Blue whale appears", "Elegant maid dance", "Light sway dance",
+          "Cute home dance", "Blow a balloon", "Animals around", "Fly a kite", "Unwrap a gift", "Turn into a dove", "Card magic",
+          "Spin a top", "Play the flute", "Butterflies bloom", "Pet the cat", "Flowers from thin air", "Rocking horse",
+          "Three-ball juggling", "Kick shuttlecock", "Play gomoku", "Swing"
+        ]
+      },
+      {
+        "id": "Ăn uống",
+        "weight": 14,
+        "actions": [
+          "Eat plain rice", "Munch snacks", "Eat tokens", "Eat breakfast", "Eat lunch", "Eat dinner",
+          "Eat melting ice cream", "Eat hairy crab", "Eat candied hawthorn", "Eat longevity noodles",
+          "Eat watermelon", "Hotpot"
+        ]
+      },
+      {
+        "id": "Mùa & Lễ hội",
+        "weight": 8,
+        "actions": [
+          "Buried in leaves", "Build a snowman", "Fireworks",
+          "Trick-or-treat pumpkin", "Cute ghost", "Decorate tree"
+        ]
+      },
+      {
+        "id": "Hội thoại",
+        "weight": 8,
+        "noMirror": true,
+        "actions": [
+          "Yeah what to eat",
+          "Deep-think whisper"
+        ]
+      }
+    ],
+    "events": {
+      "whisper": [
+        "Whisper - wiping desk",
+        "Whisper - spacing out",
+        "Whisper - at screen"
+      ],
+      "workStatus": [
+        "Work - thinking",
+        "Work - busy tapping",
+        "Work - filing",
+        "Work - pacing",
+        "Work - celebrating",
+        "Work - sighing"
+      ]
+    },
+    "sleep": [
+      {
+        "start": ["Sleep - start"],
+        "loop": ["Sleep - loop"],
+        "end": ["Sleep - wake"]
+      }
+    ]
+  },
+  "animationWeights": {
+    "idle": 10,
+    "turn": 5,
+    "move": 5
+  },
+  "workStatusTexts": [
+    [
+      "Đang nghĩ chút nha…",
+      "Để bé xem tiếp đã~",
+      "Đang gỡ rối cái này…"
+    ],
+    [
+      "Đang làm rồi nè",
+      "Đang chạy việc đó nha",
+      "Đợi bé một xíu~"
+    ],
+    [
+      "Xong bước này rồi, đi tiếp nhé",
+      "Ổn rồi, làm tiếp thôi"
+    ],
+    [
+      "Cần chủ nhân xác nhận đó",
+      "Chỗ này chờ bạn quyết định nè"
+    ],
+    [
+      "Xong hết rồi, giỏi quá!",
+      "Hoàn thành rồi nha~"
+    ],
+    [
+      "Bước này lỗi rồi…",
+      "Hình như có gì đó không ổn",
+      "Kẹt ở đây rồi, xem giúp bé với"
+    ]
+  ]
+}

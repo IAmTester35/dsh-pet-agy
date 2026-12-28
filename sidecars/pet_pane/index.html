@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bé hầu cá voi — AGY Pet</title>
+  <script src="/preload.js"></script>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="identity">
+        <div class="identity-text">
+          <div class="pet-title-row">
+            <h1 id="pet-name" class="pet-name">Bé hầu cá voi</h1>
+            <span id="clip-badge" class="chip muted">…</span>
+          </div>
+          <div class="status-row">
+            <span id="status-dot" class="status-dot idle" aria-hidden="true"></span>
+            <span id="status-label" class="status-label">Đang chờ chủ nhân</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button id="btn-overlay" class="pill-btn active" type="button" title="Bật hoặc ẩn thú cưng nổi trên cửa sổ Antigravity">
+          <span class="btn-dot"></span><span>Overlay</span>
+        </button>
+        <button id="btn-follow" class="pill-btn active" type="button" title="Tự đổi hoạt ảnh theo trạng thái agent">
+          <span class="btn-dot"></span><span>Theo Agent</span>
+        </button>
+        <button id="btn-sleep" class="pill-btn" type="button" title="Cho ngủ hoặc đánh thức">Ngủ</button>
+        <button id="btn-sound" class="pill-btn" type="button" title="Bật hoặc tắt âm thanh khi chạm">Tắt tiếng</button>
+        <button id="btn-drawer" class="pill-btn" type="button" title="Chọn hành động và cài đặt">Hành động</button>
+      </div>
+    </header>
+
+    <main id="stage" class="stage" aria-label="Sân khấu thú cưng tương tác">
+      <div class="stage-bg" aria-hidden="true">
+        <div class="ambient-glow"></div>
+        <div class="floor-line"></div>
+      </div>
+
+      <div id="pet-actor" class="pet-actor" role="button" tabindex="0" aria-label="Bé hầu cá voi — bấm để tương tác hoặc kéo thả">
+        <div id="bubble" class="bubble hidden" role="status" aria-live="polite"></div>
+        <div id="pet-visual" class="pet-visual">
+          <video id="vid-a" class="pet-video active" muted playsinline preload="auto"></video>
+          <video id="vid-b" class="pet-video" muted playsinline preload="auto"></video>
+        </div>
+        <div id="pet-shadow" class="pet-shadow" aria-hidden="true"></div>
+      </div>
+
+      <div id="now-playing" class="now-playing">
+        <span id="anim-label">Đang tải…</span>
+      </div>
+
+      <div id="empty-notice" class="empty-notice hidden">
+        <strong>Chưa tìm thấy file .webm</strong>
+        <p>Đảm bảo <code>dsh-pet</code> đã cài tại <code>~/.dsh/</code> hoặc đặt clip <code>.webm</code> vào thư mục <code>assets/webm/</code> của plugin.</p>
+      </div>
+    </main>
+
+    <section id="drawer" class="drawer hidden" aria-label="Bảng chọn hành động">
+      <div class="drawer-head">
+        <div id="cat-tabs" class="cat-tabs" role="tablist"></div>
+        <button id="btn-drawer-close" class="pill-btn" type="button" aria-label="Đóng bảng hành động">Đóng</button>
+      </div>
+
+      <div id="action-grid" class="action-grid"></div>
+
+      <div class="drawer-foot">
+        <label class="size-control">
+          <span>Kích thước</span>
+          <input id="size-slider" type="range" min="180" max="360" step="10" value="270">
+          <span id="size-val" class="size-val">270px</span>
+        </label>
+        <div class="foot-btns">
+          <button id="btn-random" class="pill-btn" type="button">Ngẫu nhiên</button>
+          <button id="btn-reset" class="pill-btn" type="button">Về giữa</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

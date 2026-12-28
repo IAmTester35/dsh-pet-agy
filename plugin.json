@@ -1,0 +1,17 @@
+{
+  "name": "dsh-pet-agy",
+  "displayName": "DSH Pet for Antigravity",
+  "description": "Chạy dsh-pet (Bé hầu cá voi) Việt hoá ngay trên cửa sổ Antigravity Desktop: overlay trong suốt bám theo cửa sổ, tự ẩn khi chuyển app và tự phản ứng theo trạng thái Agent.",
+  "version": "1.0.0",
+  "logo": "assets/logo.svg",
+  "homepage": "https://github.com/khoadz2609/dsh-pet-agy",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/khoadz2609/dsh-pet-agy.git"
+  },
+  "suggestedPrompts": [
+    "Mở bảng điều khiển DSH Pet trong Side Pane",
+    "Kiểm tra trạng thái plugin dsh-pet-agy và danh sách hoạt ảnh",
+    "Thêm hoạt ảnh .webm mới vào thư mục assets/webm của dsh-pet-agy"
+  ]
+}
