@@ -111,9 +111,11 @@ function updateVisibility() {
     if (!win.isVisible()) {
       win.showInactive();
       win.setAlwaysOnTop(true, 'floating');
+      win.webContents.send('pet:cmd', { type: 'visibility', visible: true });
     }
   } else {
     if (win.isVisible()) {
+      win.webContents.send('pet:cmd', { type: 'visibility', visible: false });
       win.hide();
     }
   }
@@ -430,7 +432,7 @@ function createWindow() {
       preload: path.join(__dirname, 'preload-overlay.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      backgroundThrottling: false,
+      backgroundThrottling: true,
     },
   });
 
