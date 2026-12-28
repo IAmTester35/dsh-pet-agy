@@ -1,6 +1,6 @@
 # DSH Pet for Antigravity (`dsh-pet-agy`)
 
-Plugin thú cưng Việt hoá (**Bé hầu cá voi**) chạy **bên trong và bám chặt cửa sổ Google Antigravity Desktop** (Windows).
+Plugin thú cưng Việt hoá (**Bé hầu cá voi**) chạy **bên trong và bám chặt cửa sổ Google Antigravity Desktop** (hỗ trợ **Windows** & **macOS**).
 
 Dự án này tích hợp bộ hoạt ảnh trong suốt VP9-alpha từ [PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet) vào **Antigravity Desktop** thông qua **Sidecar UI Plugin + Lifecycle Hooks + Electron Window-Anchored Overlay**.
 
@@ -21,7 +21,9 @@ Dự án này tích hợp bộ hoạt ảnh trong suốt VP9-alpha từ [PC2005-
 
 ---
 
-## Cài đặt nhanh (1 lệnh cho Windows)
+## Cài đặt nhanh (1 lệnh)
+
+### Windows (PowerShell)
 
 Mở **PowerShell** và chạy đúng 1 dòng:
 
@@ -29,10 +31,20 @@ Mở **PowerShell** và chạy đúng 1 dòng:
 irm https://raw.githubusercontent.com/khoadz2609/dsh-pet-agy/main/install.ps1 | iex
 ```
 
-Script tự động làm 3 việc:
-1. Tải plugin vào `%USERPROFILE%\.gemini\config\plugins\dsh-pet-agy`.
+### macOS (Apple Silicon `arm64` & Intel `x64`)
+
+Mở **Terminal** và chạy đúng 1 dòng:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/khoadz2609/dsh-pet-agy/main/install.sh | bash
+```
+
+*(Trên macOS: lần đầu chạy, hệ thống có thể hỏi quyền **Accessibility** để bám chính xác khi bạn di chuyển/kéo nhỏ cửa sổ Antigravity; ngay cả khi chưa cấp quyền, bé vẫn tự hiện khi mở Antigravity và tự ẩn khi chuyển app khác ở góc màn hình. Electron dùng Chromium nên phát `.webm` trong suốt mượt 100%, không cần chuyển `.mov`.)*
+
+Script cài đặt tự động làm 3 việc:
+1. Tải plugin vào `~/.gemini/config/plugins/dsh-pet-agy`.
 2. Tải bộ clip nền `.webm` + âm thanh từ gói `dsh-pet` trên npm vào `vendor/dsh-pet/` (hoặc tái sử dụng nếu máy đã cài `dsh-pet`).
-3. Tải sẵn Electron runtime vào `electron/` (hoặc tái sử dụng nếu máy đã có `~/.dsh/electron/electron.exe`).
+3. Tải sẵn Electron runtime (`electron.exe` trên Windows / `Electron.app` trên macOS) vào `electron/` (hoặc tái sử dụng nếu máy đã có trong `~/.dsh/electron/`).
 
 Sau khi cài xong:
 - **Mở (hoặc khởi động lại) Antigravity Desktop** — bé sẽ tự hiện trong suốt ở góc dưới-phải cửa sổ Antigravity.
@@ -41,7 +53,7 @@ Sau khi cài xong:
 ### Gỡ cài đặt
 
 1. Tắt plugin trong **Plugins > Installed > DSH Pet for Antigravity** (hoặc đóng Antigravity Desktop).
-2. Xoá thư mục `%USERPROFILE%\.gemini\config\plugins\dsh-pet-agy`.
+2. Xoá thư mục `~/.gemini/config/plugins/dsh-pet-agy`.
 
 ---
 
@@ -76,9 +88,11 @@ dsh-pet-agy/
 │       ├── electron-main.cjs          # Cửa sổ Electron trong suốt bám Antigravity.exe
 │       ├── preload-overlay.cjs        # IPC bridge an toàn cho overlay
 │       ├── overlay.html / .css / .js  # Renderer trong suốt + click-through
-│       ├── win-tracker.py             # Theo dõi cửa sổ Antigravity.exe (Win32 ctypes)
-│       └── win-tracker.ps1            # Fallback PowerShell Win32 (không cần Python)
+│       ├── win-tracker.py             # Theo dõi cửa sổ Antigravity.exe trên Windows (Win32 ctypes)
+│       ├── win-tracker.ps1            # Fallback PowerShell Win32 trên Windows (không cần Python)
+│       └── mac-tracker.mjs            # Theo dõi cửa sổ Antigravity trên macOS (osascript JXA)
 ├── install.ps1                        # Bộ cài 1 lệnh cho Windows
+├── install.sh                         # Bộ cài 1 lệnh cho macOS (arm64 / x64)
 └── LICENSE
 ```
 

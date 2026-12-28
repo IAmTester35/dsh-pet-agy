@@ -24,10 +24,17 @@ const DSH_ROOT = join(HOME, '.dsh');
 const DSH_CONFIG_PATH = join(DSH_ROOT, 'dsh-pet', 'main-config.jsonc');
 const BUNDLED_CONFIG_PATH = join(PLUGIN_ROOT, 'config', 'pet-config.json');
 
+function getElectronRelPath() {
+  if (process.platform === 'win32') return 'electron.exe';
+  if (process.platform === 'darwin') return join('Electron.app', 'Contents', 'MacOS', 'Electron');
+  return 'electron';
+}
+
+const ELECTRON_REL = getElectronRelPath();
 const ELECTRON_CANDIDATES = [
   process.env.DSH_PET_ELECTRON_PATH || '',
-  join(PLUGIN_ROOT, 'electron', 'electron.exe'),
-  join(DSH_ROOT, 'electron', 'electron.exe'),
+  join(PLUGIN_ROOT, 'electron', ELECTRON_REL),
+  join(DSH_ROOT, 'electron', ELECTRON_REL),
 ].filter(Boolean);
 
 // Asset lookup order: plugin assets -> user dsh-pet override -> plugin vendor (installed by install.ps1) -> installed dsh-pet package
@@ -334,7 +341,7 @@ function startOverlay() {
 
   const child = spawn(exe, [entry], {
     cwd: OVERLAY_DIR,
-    windowsHide: true,
+    windowsHide: process.platform === 'win32',
     stdio: ['pipe', 'pipe', 'pipe'],
     env: childEnv,
   });
