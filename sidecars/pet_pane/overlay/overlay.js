@@ -1,10 +1,11 @@
 /**
  * AGY Pet Floating Overlay Renderer
- * Transparent VP9-alpha pet anchored to Antigravity.exe window.
+ * Transparent VP9-alpha pet anchored to Antigravity Desktop window.
+ * Automatically pauses video decoding, rAF, and state polling when hidden.
  */
 (() => {
   const ASPECT = 9 / 16;
-  const POLL_MS = 450;
+  const POLL_MS = 500;
   const api = window.agyOverlay;
 
   const $ = (id) => document.getElementById(id);
@@ -12,9 +13,6 @@
   const elVisual = $('pet-visual');
   const elHit = $('hit-box');
   const elBubble = $('bubble');
-  const elMiniPill = $('mini-pill');
-  const elMiniDot = $('mini-dot');
-  const elMiniText = $('mini-text');
   const videos = [$('vid-a'), $('vid-b')];
 
   let activeVidIdx = 0;
@@ -28,6 +26,10 @@
   let lastHookSeq = 0;
   let workDecayTimer = null;
   let bubbleTimer = null;
+  let pollTimer = null;
+  let rafId = null;
+  let lastTickTs = 0;
+  let isOverlayVisible = true;
   let playToken = 0;
   let clickAudio = null;
   let movePlan = null; // { vx, startAt, endAt }
@@ -61,16 +63,6 @@
     }
   }
 
-  function setMiniPill(text, kind = '') {
-    if (!text) {
-      elMiniPill.classList.add('hidden');
-      return;
-    }
-    elMiniDot.className = `mini-dot ${kind}`;
-    elMiniText.textContent = text;
-    elMiniPill.classList.remove('hidden');
-  }
-
   function playClickSound() {
     if (!soundEnabled || !cfg?.hasClickSound) return;
     try {
@@ -83,8 +75,7 @@
     } catch {}
   }
 
-  function renderVisualTransform() {
-    const now = performance.now();
+  function renderVisualTransform(now = performance.now()) {
     let sx = facing;
     let sy = 1;
     if (now < squashUntil) {
@@ -94,6 +85,71 @@
       sy = 1 - wave * 0.12;
     }
     elVisual.style.transform = `scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+  }
+
+  function stopRaf() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
+  // Run rAF ONLY while a squash bounce or walking movement is active (0% idle rAF CPU)
+  function ensureRaf() {
+    if (rafId !== null || !isOverlayVisible) return;
+    lastTickTs = performance.now();
+    const step = (now) => {
+      rafId = null;
+      if (!isOverlayVisible) return;
+      const dt = Math.min(0.05, (now - lastTickTs) / 1000);
+      lastTickTs = now;
+
+      const squashing = now < squashUntil;
+      const moving = Boolean(movePlan && !dragging && now <= movePlan.endAt);
+
+      renderVisualTransform(now);
+      if (moving && now >= movePlan.startAt) {
+        api?.nudgeX(movePlan.vx * dt);
+      }
+
+      if (squashing || moving) {
+        rafId = requestAnimationFrame(step);
+      } else {
+        renderVisualTransform(now + 1000);
+      }
+    };
+    rafId = requestAnimationFrame(step);
+  }
+
+  function setPolling(enabled) {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+    if (enabled) {
+      pollAgentState();
+      pollTimer = setInterval(pollAgentState, POLL_MS);
+    }
+  }
+
+  function setOverlayVisibility(visible) {
+    isOverlayVisible = Boolean(visible);
+    if (!isOverlayVisible) {
+      stopRaf();
+      setPolling(false);
+      for (const v of videos) {
+        try { v.pause(); } catch {}
+      }
+    } else {
+      const activeVid = videos[activeVidIdx];
+      if (activeVid && activeVid.src) {
+        activeVid.play().catch(() => {});
+      }
+      setPolling(true);
+      if (movePlan || performance.now() < squashUntil) {
+        ensureRaf();
+      }
+    }
   }
 
   function playClip(name, { loop = false, noMirror = false, onEnded = null } = {}) {
@@ -115,7 +171,9 @@
 
     const swapIn = () => {
       if (token !== playToken) return;
-      nextVid.play().catch(() => {});
+      if (isOverlayVisible) {
+        nextVid.play().catch(() => {});
+      }
       nextVid.classList.add('active');
       prevVid.classList.remove('active');
       setTimeout(() => {
@@ -200,6 +258,7 @@
         startAt: now + lead,
         endAt: now + lead + 4200,
       };
+      ensureRaf();
       playClip(act.name, {
         onEnded: () => {
           movePlan = null;
@@ -223,7 +282,6 @@
     movePlan = null;
     activeSleepSet = pick(cfg.animations.sleep);
     currentMode = 'sleep-start';
-    setMiniPill('Đang ngủ khò khò…', 'sleep');
     showBubble(pick(cfg.texts.sleepStart), 4000);
     const startClip = pick(activeSleepSet.start);
     const goLoop = () => {
@@ -239,7 +297,6 @@
     if (!cfg) return;
     if (currentMode !== 'sleep-start' && currentMode !== 'sleep-loop') return;
     currentMode = 'sleep-end';
-    setMiniPill('');
     showBubble(customMsg || pick(cfg.texts.sleepEnd), 3800);
     const endClip = activeSleepSet ? pick(activeSleepSet.end) : null;
     if (endClip) {
@@ -263,6 +320,7 @@
       return;
     }
     squashUntil = performance.now() + 260;
+    ensureRaf();
     showBubble(pick(cfg.texts.clicks), 3200);
     const clip = pick(cfg.animations.clicks);
     if (clip && currentMode !== 'work') {
@@ -311,14 +369,11 @@
     if (!isOngoing && ageMs > 12000) return;
 
     if (isOngoing) {
-      setMiniPill(msg || 'Đang xử lý…', status === 'working' || status === 'waiting' ? 'working' : '');
       showBubble(msg, 0);
     } else if (status === 'success' || status === 'error') {
-      setMiniPill(status === 'success' ? 'Hoàn thành!' : 'Gặp lỗi', status);
       showBubble(msg, 6000);
-    } else {
-      setMiniPill('');
-      if (msg) showBubble(msg, 3500);
+    } else if (msg) {
+      showBubble(msg, 3500);
     }
 
     if (clip) {
@@ -329,7 +384,6 @@
         onEnded: () => {
           if (!isOngoing) {
             currentMode = 'auto';
-            setMiniPill('');
             scheduleNextAuto();
           }
         },
@@ -339,7 +393,6 @@
     workDecayTimer = setTimeout(() => {
       if (currentMode === 'work') {
         currentMode = 'auto';
-        setMiniPill('');
         showBubble('');
         scheduleNextAuto();
       }
@@ -347,6 +400,7 @@
   }
 
   async function pollAgentState() {
+    if (!isOverlayVisible) return;
     try {
       const res = await fetch(`/api/state?since=${lastHookSeq}`);
       if (!res.ok) return;
@@ -440,19 +494,22 @@
     });
   });
 
-  // Commands from Electron context menu
+  // Commands from Electron main process (menu + visibility pause/resume)
   api?.onCommand((cmd) => {
-    if (!cmd || !cfg) return;
+    if (!cmd) return;
+    if (cmd.type === 'visibility') {
+      setOverlayVisibility(cmd.visible);
+      return;
+    }
+    if (!cfg) return;
     if (cmd.type === 'resize' && cmd.petWidth) {
       setPetSize(cmd.petWidth);
     } else if (cmd.type === 'random') {
       clearTimeout(workDecayTimer);
-      setMiniPill('');
       currentMode = 'auto';
       scheduleNextAuto();
     } else if (cmd.type === 'play' && cmd.clip) {
       clearTimeout(workDecayTimer);
-      setMiniPill('');
       currentMode = 'manual';
       movePlan = null;
       playClip(cmd.clip, {
@@ -479,7 +536,6 @@
       if (!followAgent && currentMode === 'work') {
         clearTimeout(workDecayTimer);
         currentMode = 'auto';
-        setMiniPill('');
         showBubble('Đã tạm tắt theo dõi Agent~', 2500);
         scheduleNextAuto();
       } else if (followAgent) {
@@ -510,18 +566,6 @@
     }
   });
 
-  // Animation tick (squash + walking nudge)
-  let lastTs = performance.now();
-  function tick(now) {
-    const dt = Math.min(0.05, (now - lastTs) / 1000);
-    lastTs = now;
-    renderVisualTransform();
-    if (movePlan && !dragging && now >= movePlan.startAt && now <= movePlan.endAt) {
-      api?.nudgeX(movePlan.vx * dt);
-    }
-    requestAnimationFrame(tick);
-  }
-
   async function boot() {
     setPetSize(petWidth);
     try {
@@ -533,9 +577,7 @@
     }
     if (!cfg || cfg.clipCount === 0) return;
     scheduleNextAuto();
-    await pollAgentState();
-    setInterval(pollAgentState, POLL_MS);
-    requestAnimationFrame(tick);
+    setPolling(true);
   }
 
   boot();
