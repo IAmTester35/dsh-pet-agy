@@ -1,21 +1,38 @@
 /**
  * Lightweight macOS window tracker for Antigravity Desktop.
- * Uses built-in macOS `osascript -l JavaScript` (JXA) — zero external dependencies.
- * Outputs JSON lines ONLY when visibility or window rect changes.
- * Coordinates are logical macOS points (matching Electron DIP coordinates 1:1).
+ * Prefers the event-driven native Swift binary (`mac-tracker-native`, ~0% CPU,
+ * no System Events, no Accessibility permission needed).
+ * Falls back to low-frequency `osascript -l JavaScript` (JXA) if the binary is absent.
  */
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const NATIVE_BIN = join(__dirname, 'mac-tracker-native');
 const OWN_PID = Number(process.argv[2] || -1);
-const POLL_MS = 260;
 
-// JXA script:
-// 1. Reads frontmost process name + unix id (works without Accessibility permission on most macOS versions).
-// 2. If frontmost is Antigravity (or our own Electron overlay PID), attempts to read Antigravity's
-//    front window position & size. If Accessibility permission has not been granted yet, returns
-//    { visible: true, fallback: true } so the pet still auto-shows/hides with Antigravity!
-const JXA_SCRIPT = `
-ObjC.import('stdlib');
+// Use native Swift helper when compiled (event-driven NSWorkspace + CGWindowListCopyWindowInfo)
+if (existsSync(NATIVE_BIN)) {
+  const child = spawn(NATIVE_BIN, [String(Number.isFinite(OWN_PID) ? OWN_PID : -1)], {
+    stdio: ['ignore', 'inherit', 'inherit'],
+  });
+  child.on('exit', (code) => process.exit(code ?? 0));
+  child.on('error', (err) => {
+    console.error('[mac-tracker] native spawn error:', err.message);
+    process.exit(1);
+  });
+  for (const sig of ['SIGINT', 'SIGTERM']) {
+    process.on(sig, () => {
+      try { child.kill(sig); } catch {}
+      process.exit(0);
+    });
+  }
+} else {
+  // Fallback JXA polling (slower interval to avoid burning System Events CPU)
+  const POLL_MS = 1200;
+  const JXA_SCRIPT = `
 var ownPid = ${Number.isFinite(OWN_PID) ? OWN_PID : -1};
 var se = Application('System Events');
 var front = null;
@@ -32,7 +49,7 @@ if (!front) {
   try { fname = String(front.name() || ''); } catch (e) {}
   try { fpid = Number(front.unixId() || -1); } catch (e) {}
 
-  var isTarget = /antigravity/i.test(fname);
+  var isTarget = (fname === 'Antigravity');
   var isOwn = (ownPid > 0 && fpid === ownPid);
 
   if (!isTarget && !isOwn) {
@@ -41,15 +58,10 @@ if (!front) {
     var targetProc = isTarget ? front : null;
     if (!targetProc) {
       try {
-        var all = se.applicationProcesses();
-        for (var i = 0; i < all.length; i++) {
-          var n = '';
-          try { n = String(all[i].name() || ''); } catch (e) {}
-          if (/antigravity/i.test(n)) { targetProc = all[i]; break; }
-        }
+        var all = se.applicationProcesses.whose({ name: 'Antigravity' })();
+        if (all && all.length > 0) targetProc = all[0];
       } catch (e) {}
     }
-
     var rect = null;
     if (targetProc) {
       try {
@@ -70,55 +82,37 @@ if (!front) {
         }
       } catch (e) {}
     }
-
     if (rect) {
       JSON.stringify({ visible: true, unit: 'dip', left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom });
     } else {
-      JSON.stringify({ visible: true, unit: 'dip', fallback: true });
+      JSON.stringify({ visible: false });
     }
   }
 }
 `;
 
-function isParentAlive() {
-  if (OWN_PID <= 0) return true;
-  try {
-    process.kill(OWN_PID, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
+  const isParentAlive = () => {
+    if (OWN_PID <= 0) return true;
+    try { process.kill(OWN_PID, 0); return true; } catch { return false; }
+  };
 
-let lastLine = '';
-let inFlight = false;
-
-function pollOnce() {
-  if (!isParentAlive()) {
-    process.exit(0);
-  }
-  if (inFlight) return;
-  inFlight = true;
-
-  execFile('osascript', ['-l', 'JavaScript', '-e', JXA_SCRIPT], { timeout: 1500 }, (err, stdout) => {
-    inFlight = false;
-    let line = '';
-    if (!err && stdout) {
-      const trimmed = stdout.trim();
-      if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
-        line = trimmed;
+  let lastLine = '';
+  let inFlight = false;
+  const pollOnce = () => {
+    if (!isParentAlive()) process.exit(0);
+    if (inFlight) return;
+    inFlight = true;
+    execFile('osascript', ['-l', 'JavaScript', '-e', JXA_SCRIPT], { timeout: 1500 }, (err, stdout) => {
+      inFlight = false;
+      if (err || !stdout) return;
+      const line = stdout.trim();
+      if (!line.startsWith('{') || !line.endsWith('}')) return;
+      if (line !== lastLine) {
+        lastLine = line;
+        process.stdout.write(line + '\n');
       }
-    }
-    if (!line) {
-      // If osascript fails completely (e.g. strict permission denial), fall back to showing on primary workArea
-      line = JSON.stringify({ visible: true, unit: 'dip', fallback: true });
-    }
-    if (line !== lastLine) {
-      lastLine = line;
-      process.stdout.write(line + '\n');
-    }
-  });
+    });
+  };
+  pollOnce();
+  setInterval(pollOnce, POLL_MS);
 }
-
-pollOnce();
-setInterval(pollOnce, POLL_MS);

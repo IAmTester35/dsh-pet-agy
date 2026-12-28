@@ -147,6 +147,24 @@ else
   rm -rf "$TMP_EL"
 fi
 
+# 4. Optional: compile native Swift window tracker on macOS (~0% CPU, no System Events)
+OVERLAY_DIR="$INSTALL_DIR/sidecars/pet_pane/overlay"
+SWIFT_SRC="$OVERLAY_DIR/mac-tracker.swift"
+NATIVE_BIN="$OVERLAY_DIR/mac-tracker-native"
+if [[ "$(uname -s)" == "Darwin" ]] && [[ -f "$SWIFT_SRC" ]]; then
+  if command -v swiftc >/dev/null 2>&1; then
+    echo "[+] Compiling native macOS window tracker (mac-tracker-native) ..."
+    if swiftc -O "$SWIFT_SRC" -o "$NATIVE_BIN" && chmod +x "$NATIVE_BIN"; then
+      echo "    Native tracker ready (zero System Events overhead)."
+    else
+      echo "    Swift compile failed; mac-tracker.mjs will fall back to low-frequency osascript."
+      rm -f "$NATIVE_BIN"
+    fi
+  else
+    echo "[+] swiftc not found; mac-tracker.mjs will use low-frequency osascript fallback."
+  fi
+fi
+
 echo ""
 echo "Install complete!"
 echo "Next steps:"
