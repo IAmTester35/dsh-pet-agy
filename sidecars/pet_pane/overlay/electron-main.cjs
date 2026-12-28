@@ -22,7 +22,7 @@ if (process.platform === 'win32') {
 }
 app.commandLine.appendSwitch('disable-http-cache');
 
-const BUBBLE_HEADROOM = 92;
+const BUBBLE_HEADROOM = 64;
 const ASPECT = 9 / 16;
 const MIN_PET_WIDTH = 160;
 const MAX_PET_WIDTH = 460;
